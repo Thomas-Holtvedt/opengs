@@ -31,6 +31,10 @@ const SELECTION_PULSE_MIN_OPACITY: float = 0.15
 # When true, country ribbons also run along coastlines and lake shores; when false they only
 # separate two land regions, Paradox style.
 @export var show_coastal_country_borders: bool = false
+# Terrain relief at NEAR zoom: heightmap displacement (map plane + ribbon meshes) and the
+# normal map switch on together when the camera crosses into the NEAR band.
+@export var near_height_scale: float = 3.0
+@export var near_normalmap_strength: float = 1.0
 # RDP deviation threshold in source pixels; 0 disables simplification.
 @export var border_simplify_epsilon: float = 1.5
 # Chaikin smoothing passes; 0 shows the raw staircase (for comparison).
@@ -55,6 +59,11 @@ var _selection_pulse_tween: Tween = null
 
 
 func _ready() -> void:
+	# One shared CPU sampler of the terrain surface; ribbons drape their NEAR meshes with it.
+	var heightmap: Texture2D = map_material_3d.get_shader_parameter("heightmap_image")
+	var terrain: TerrainSampler = TerrainSampler.new(heightmap.get_image(), near_height_scale)
+	for ribbon: MapBorderRibbon in border_ribbons.get_children():
+		ribbon.set_terrain(terrain)
 	_apply_map_state()
 
 
@@ -68,26 +77,18 @@ func initialize(database: Database) -> void:
 	refresh_border_ribbons()
 
 
-func deactivate_height() -> void:
-	map_material_3d.set_shader_parameter("height_scale", 0.0)
-	border_ribbons.show()
-	_apply_map_state()
-
-func activate_height() -> void:
-	map_material_3d.set_shader_parameter("height_scale", 3.0)
-	%CountryLabels3D.hide()
-	border_ribbons.hide()
-
-
 func set_map_state(state: MapState) -> void:
 	current_map_state = state
 	_apply_map_state()
 
 
 func _apply_map_state() -> void:
+	var height_active: bool = current_map_state == MapState.NEAR
+	map_material_3d.set_shader_parameter("height_scale", near_height_scale if height_active else 0.0)
+	map_material_3d.set_shader_parameter("normalmap_strength", near_normalmap_strength if height_active else 0.0)
 	for ribbon: MapBorderRibbon in border_ribbons.get_children():
 		ribbon.apply_map_state(current_map_state)
-	%CountryLabels3D.visible = current_map_state != MapState.NEAR
+	%CountryLabels3D.visible = not height_active
 
 
 func create_map_textures() -> void:

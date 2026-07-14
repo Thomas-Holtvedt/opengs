@@ -11,6 +11,9 @@
 [ext_resource type="Texture2D" uid="uid://dlf537fcdi4a2" path="res://map/map_data/border_sea_territory.dds" id="8_bster"]
 [ext_resource type="Texture2D" uid="uid://vsmth15ecpwh" path="res://map/map_data/border_sea_province.dds" id="9_bsprv"]
 
+[sub_resource type="PlaneMesh" id="PlaneMesh_eae6q"]
+size = Vector2(500, 250)
+
 [sub_resource type="PlaneMesh" id="PlaneMesh_hgrid"]
 resource_local_to_scene = true
 material = ExtResource("2_lgq1i")
@@ -23,6 +26,10 @@ size = Vector3(500, 0.01, 250)
 
 [node name="Map" type="StaticBody3D" unique_id=1988879255]
 script = ExtResource("1_a0dt8")
+
+[node name="Ocean" type="MeshInstance3D" parent="." unique_id=270186000]
+visible = false
+mesh = SubResource("PlaneMesh_eae6q")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=117193191]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.007)
@@ -89,14 +96,14 @@ unique_name_in_owner = true
 brush = ExtResource("7_bprov")
 ribbon_width = 0.22
 ribbon_color = Color(0.361, 1, 0.192, 1)
-colorize_brush = true
 brush_length = 1.0
+colorize_brush = true
 ribbon_height = 0.08
 
 [node name="SelectionTerritoryBorders" parent="BorderRibbons3D" unique_id=1359637321 instance=ExtResource("4_ribbn")]
 unique_name_in_owner = true
 brush = ExtResource("6_bstat")
 ribbon_width = 0.35
-colorize_brush = true
 brush_length = 1.5
+colorize_brush = true
 ribbon_height = 0.075

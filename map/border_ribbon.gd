@@ -10,6 +10,11 @@ class_name MapBorderRibbon
 # on origin. Mirrors CountryLabel3D.
 const PIXEL_TO_WORLD: float = 0.1
 const IMAGE_HALF: Vector2 = Vector2(2500.0, 1250.0)
+# Max segment length of the TERRAIN mesh, in world units. RDP leaves long straight segments;
+# without intermediate vertices the displacement would tunnel them through hills. Matches the
+# terrain plane's vertex pitch so no segment skips a terrain cell. The flat mesh is never
+# subdivided — it stays exactly as extruded from the chains.
+const MAX_SEGMENT_LENGTH: float = 0.25
 
 # Brush painted along the ribbon; alpha carries the stroke shape. Leave null to use a
 # generated soft-edged stroke.
@@ -36,6 +41,16 @@ const IMAGE_HALF: Vector2 = Vector2(2500.0, 1250.0)
 @export var debug_hue: bool = false
 
 
+# Two meshes per layer: the flat one (exactly as extruded from the chains) for FAR/MID, and
+# a lazily built terrain-draped twin for NEAR. Same chains, same material — only vertex
+# positions differ, so flat rendering is untouched by the terrain feature.
+var _chains: Array[PackedVector2Array] = []
+var _flat_mesh: ArrayMesh = null
+var _terrain_mesh: ArrayMesh = null
+var _terrain: TerrainSampler = null
+var _on_terrain: bool = false
+
+
 func _ready() -> void:
 	position = Vector3(0.0, ribbon_height, 0.0)
 	material_override = _build_material()
@@ -49,14 +64,36 @@ func apply_map_state(state: Map.MapState) -> void:
 			visible = visible_mid
 		Map.MapState.FAR:
 			visible = visible_far
+	_on_terrain = state == Map.MapState.NEAR and _terrain != null
+	_update_mesh()
+
+
+func set_terrain(terrain: TerrainSampler) -> void:
+	_terrain = terrain
+	_terrain_mesh = null
 
 
 func set_chains(chains: Array[PackedVector2Array]) -> void:
-	mesh = _build_ribbon_mesh(chains)
+	_chains = chains
+	_flat_mesh = _build_ribbon_mesh(chains, false)
+	_terrain_mesh = null
+	_update_mesh()
 
 
 func clear_chains() -> void:
+	_chains = []
+	_flat_mesh = null
+	_terrain_mesh = null
 	mesh = null
+
+
+func _update_mesh() -> void:
+	if _on_terrain and _flat_mesh != null:
+		if _terrain_mesh == null:
+			_terrain_mesh = _build_ribbon_mesh(_chains, true)
+		mesh = _terrain_mesh
+	else:
+		mesh = _flat_mesh
 
 
 # Fades the whole layer without touching the mesh (used by the selection pulse).
@@ -116,9 +153,10 @@ func _pixel_to_xz(p: Vector2) -> Vector2:
 	return (p - IMAGE_HALF) * PIXEL_TO_WORLD
 
 
-# Extrudes each smoothed chain into a flat ribbon (constant world width) in the XZ plane, all
-# merged into one ArrayMesh — a single draw call and a cheap swap on rebuild.
-func _build_ribbon_mesh(chains: Array[PackedVector2Array]) -> ArrayMesh:
+# Extrudes each smoothed chain into a ribbon (constant world width), all merged into one
+# ArrayMesh — a single draw call and a cheap swap on rebuild. Flat variant: y = 0, exactly
+# the chain geometry. Terrain variant: segments subdivided and y draped over the heightmap.
+func _build_ribbon_mesh(chains: Array[PackedVector2Array], on_terrain: bool) -> ArrayMesh:
 	var verts: PackedVector3Array = PackedVector3Array()
 	var normals: PackedVector3Array = PackedVector3Array()
 	var uvs: PackedVector2Array = PackedVector2Array()
@@ -134,6 +172,9 @@ func _build_ribbon_mesh(chains: Array[PackedVector2Array]) -> ArrayMesh:
 		var xz: PackedVector2Array = PackedVector2Array()
 		for p: Vector2 in chain:
 			xz.append(_pixel_to_xz(p))
+		if on_terrain:
+			xz = _subdivide_segments(xz)
+			n = xz.size()
 		var color: Color = Color.from_hsv(fmod(float(chain_index) * 0.13, 1.0), 0.85, 1.0) if debug_hue else ribbon_color
 		var base: int = verts.size()
 		var run_len: float = 0.0
@@ -154,8 +195,10 @@ func _build_ribbon_mesh(chains: Array[PackedVector2Array]) -> ArrayMesh:
 				run_len += xz[i].distance_to(xz[i - 1])
 			var left: Vector2 = xz[i] + nrm * half
 			var right: Vector2 = xz[i] - nrm * half
-			verts.append(Vector3(left.x, 0.0, left.y))
-			verts.append(Vector3(right.x, 0.0, right.y))
+			# Both edge verts take the centre-point height, keeping the ribbon locally level.
+			var y: float = _terrain.height_at(xz[i]) if on_terrain else 0.0
+			verts.append(Vector3(left.x, y, left.y))
+			verts.append(Vector3(right.x, y, right.y))
 			normals.append(Vector3.UP)
 			normals.append(Vector3.UP)
 			if brush_along_u:
@@ -187,6 +230,20 @@ func _build_ribbon_mesh(chains: Array[PackedVector2Array]) -> ArrayMesh:
 	var array_mesh: ArrayMesh = ArrayMesh.new()
 	array_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return array_mesh
+
+
+# Inserts intermediate points so no segment exceeds MAX_SEGMENT_LENGTH. Dense (smoothed)
+# runs pass through untouched; only the long straight spans RDP left behind gain points.
+func _subdivide_segments(xz: PackedVector2Array) -> PackedVector2Array:
+	var out: PackedVector2Array = PackedVector2Array()
+	out.append(xz[0])
+	for i in range(1, xz.size()):
+		var a: Vector2 = xz[i - 1]
+		var b: Vector2 = xz[i]
+		var steps: int = maxi(1, ceili(a.distance_to(b) / MAX_SEGMENT_LENGTH))
+		for s in range(1, steps + 1):
+			out.append(a.lerp(b, float(s) / float(steps)))
+	return out
 
 
 # Unit normal (in XZ) of the segment a->b, pointing to its left.
