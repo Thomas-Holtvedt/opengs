@@ -4,6 +4,12 @@
 [ext_resource type="Texture2D" uid="uid://cm52ilk0klnp" path="res://map/map_data/provinces.png" id="1_hgrid"]
 [ext_resource type="Material" uid="uid://ljxuoohs1eu" path="res://map/map_shaders/map3D.tres" id="2_lgq1i"]
 [ext_resource type="Material" uid="uid://b62uxcw6bw4d6" path="res://map/map_shaders/map2D.tres" id="3_lgq1i"]
+[ext_resource type="PackedScene" uid="uid://cak2r7bbn3mpe" path="res://map/border_ribbon.tscn" id="4_ribbn"]
+[ext_resource type="Texture2D" uid="uid://b5iilc2cqghmg" path="res://map/map_data/border_country.dds" id="5_bcntr"]
+[ext_resource type="Texture2D" uid="uid://dyvvw54h63b3j" path="res://map/map_data/border_state.dds" id="6_bstat"]
+[ext_resource type="Texture2D" uid="uid://buoxqhofsi7ei" path="res://map/map_data/border_province.dds" id="7_bprov"]
+[ext_resource type="Texture2D" uid="uid://dlf537fcdi4a2" path="res://map/map_data/border_sea_territory.dds" id="8_bster"]
+[ext_resource type="Texture2D" uid="uid://vsmth15ecpwh" path="res://map/map_data/border_sea_province.dds" id="9_bsprv"]
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_hgrid"]
 resource_local_to_scene = true
@@ -19,7 +25,7 @@ size = Vector3(500, 0.01, 250)
 script = ExtResource("1_a0dt8")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=117193191]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.16053772, 0, -0.0067253113)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.007)
 mesh = SubResource("PlaneMesh_hgrid")
 
 [node name="SubViewport" type="SubViewport" parent="MeshInstance3D" unique_id=466323107]
@@ -36,3 +42,61 @@ shape = SubResource("BoxShape3D_hgrid")
 
 [node name="CountryLabels3D" type="Node3D" parent="." unique_id=2018909440]
 unique_name_in_owner = true
+
+[node name="BorderRibbons3D" type="Node3D" parent="." unique_id=1299929932]
+unique_name_in_owner = true
+
+[node name="CountryBorders" parent="BorderRibbons3D" unique_id=43479339 instance=ExtResource("4_ribbn")]
+unique_name_in_owner = true
+brush = ExtResource("5_bcntr")
+brush_length = 2.0
+ribbon_height = 0.07
+
+[node name="TerritoryBorders" parent="BorderRibbons3D" unique_id=733381705 instance=ExtResource("4_ribbn")]
+unique_name_in_owner = true
+brush = ExtResource("6_bstat")
+ribbon_width = 0.35
+brush_length = 1.5
+visible_far = false
+
+[node name="ProvinceBorders" parent="BorderRibbons3D" unique_id=373925363 instance=ExtResource("4_ribbn")]
+unique_name_in_owner = true
+brush = ExtResource("7_bprov")
+ribbon_width = 0.22
+brush_length = 1.0
+ribbon_height = 0.05
+visible_far = false
+visible_mid = false
+
+[node name="SeaTerritoryBorders" parent="BorderRibbons3D" unique_id=1516330491 instance=ExtResource("4_ribbn")]
+unique_name_in_owner = true
+brush = ExtResource("8_bster")
+ribbon_width = 0.35
+brush_length = 1.5
+visible_far = false
+
+[node name="SeaProvinceBorders" parent="BorderRibbons3D" unique_id=761242500 instance=ExtResource("4_ribbn")]
+unique_name_in_owner = true
+brush = ExtResource("9_bsprv")
+ribbon_width = 0.22
+brush_length = 1.0
+ribbon_height = 0.05
+visible_far = false
+visible_mid = false
+
+[node name="SelectionBorders" parent="BorderRibbons3D" unique_id=1297258031 instance=ExtResource("4_ribbn")]
+unique_name_in_owner = true
+brush = ExtResource("7_bprov")
+ribbon_width = 0.22
+ribbon_color = Color(0.361, 1, 0.192, 1)
+colorize_brush = true
+brush_length = 1.0
+ribbon_height = 0.08
+
+[node name="SelectionTerritoryBorders" parent="BorderRibbons3D" unique_id=1359637321 instance=ExtResource("4_ribbn")]
+unique_name_in_owner = true
+brush = ExtResource("6_bstat")
+ribbon_width = 0.35
+colorize_brush = true
+brush_length = 1.5
+ribbon_height = 0.075

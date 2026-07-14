@@ -49,9 +49,8 @@ func set_terrain(index: int) -> void:
 func set_territory(new_territory: Territory) -> void:
 	for province: Province in selection.selected_provinces:
 		province.territory = new_territory
-		map.update_territory(province, false)
-	map.refresh_territory_sdf()
-	# Re-apply the selected-territory uniforms and green ring on top of the new membership.
+	map.refresh_border_ribbons()
+	# Re-pick the selection outlines on top of the new membership.
 	map.refresh_selection()
 
 

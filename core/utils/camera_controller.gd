@@ -1,7 +1,9 @@
 extends Node3D
 class_name CameraController
 
-signal far_map(is_far: bool)
+# Fired when the camera zoom crosses into another band (NEAR/MID/FAR); zoom is included so
+# listeners can log or tune thresholds without reaching into the camera.
+signal map_state_changed(state: Map.MapState, zoom: float)
 
 # Nodes
 @onready var camera: Camera3D = $CameraSocket/Camera3D
@@ -42,7 +44,9 @@ signal far_map(is_far: bool)
 @export var camera_zoom_velocity_half_life: float = 0.15
 @export var camera_zoom_min_bound: float = 5.0
 @export var camera_zoom_max_bound: float = 1000.0
-@export var camera_zoom_threshold: float = 15.0
+# Zoom bands for Map.MapState: NEAR below mid, MID between, FAR above far.
+@export var camera_zoom_mid_threshold: float = 15.0
+@export var camera_zoom_far_threshold: float = 45.0
 
 @export_category("Camera Move-To Settings")
 @export var camera_move_to_speed: float = 200.0
@@ -202,9 +206,9 @@ class ZoomCalculator extends PVACalculator:
 
 var camera_zoom: ZoomCalculator
 
-# Tracks which side of the zoom threshold the camera is on, so far_map
-# is only emitted when the camera actually crosses it (edge detection).
-var _is_far_map: bool = true
+# Tracks the current zoom band, so map_state_changed is only emitted when the camera
+# actually crosses a threshold (edge detection).
+var _map_state: Map.MapState = Map.MapState.FAR
 
 
 func _ready() -> void:
@@ -266,15 +270,21 @@ func _process(delta: float) -> void:
 	if camera_can_automatic_pan:
 		camera_automatic_pan.process(delta)
 
-	_update_far_map()
+	_update_map_state()
 
 
-func _update_far_map() -> void:
-	# Emit only when the camera crosses the threshold, not every frame.
-	var is_far: bool = camera.position.z > camera_zoom_threshold
-	if is_far != _is_far_map:
-		_is_far_map = is_far
-		far_map.emit(is_far)
+func _update_map_state() -> void:
+	var zoom: float = camera.position.z
+	var state: Map.MapState
+	if zoom > camera_zoom_far_threshold:
+		state = Map.MapState.FAR
+	elif zoom > camera_zoom_mid_threshold:
+		state = Map.MapState.MID
+	else:
+		state = Map.MapState.NEAR
+	if state != _map_state:
+		_map_state = state
+		map_state_changed.emit(state, zoom)
 
 
 func _is_text_input_focused() -> bool:

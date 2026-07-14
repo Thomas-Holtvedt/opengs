@@ -109,9 +109,6 @@ func _on_country_editor_create_country_requested() -> void:
 	ui_editor.show_country(new_country)
 
 
-func _on_camera_controller_editor_far_map(is_far: bool) -> void:
-	if is_far == true:
-		print("Far")
-	else:
-		print("Near")
-		
+func _on_camera_controller_editor_map_state_changed(state: Map.MapState, zoom: float) -> void:
+	print("Map state: %s (zoom %.1f)" % [Map.MapState.find_key(state), zoom])
+	map.set_map_state(state)

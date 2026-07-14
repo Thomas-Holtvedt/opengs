@@ -44,6 +44,7 @@ script = ExtResource("6_selctrl")
 
 [node name="FlagIconGenerator" parent="." unique_id=786863813 instance=ExtResource("7_v3atx")]
 
+[connection signal="map_state_changed" from="Player" to="." method="_on_player_map_state_changed"]
 [connection signal="province_selected" from="Player" to="." method="_on_player_province_selected"]
 [connection signal="map_mode_selected" from="MapModes" to="." method="_on_map_modes_map_mode_selected"]
 [connection signal="selection_changed" from="SelectionController" to="." method="_on_selection_changed"]

@@ -19,6 +19,11 @@ func _on_player_province_selected(mouse_pos: Vector2) -> void:
 	selection.select_at(mouse_pos, false)
 
 
+func _on_player_map_state_changed(state: Map.MapState, zoom: float) -> void:
+	print("Map state: %s (zoom %.1f)" % [Map.MapState.find_key(state), zoom])
+	map.set_map_state(state)
+
+
 func _on_selection_changed(provinces: Array[Province]) -> void:
 	province_panel.show_province(provinces.back())
 

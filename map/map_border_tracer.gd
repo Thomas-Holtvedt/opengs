@@ -1,11 +1,11 @@
 extends RefCounted
 class_name MapBorderTracer
 
-# Stages 1-2 of the border-ribbon pipeline: turns a per-pixel country-ownership grid into
-# boundary polylines ("chains"). Each chain is the shared border between exactly two owners,
-# traced once, running from one junction (a lattice vertex where 3+ regions meet, or where a
-# border reaches the map edge) to the next. Downstream stages (simplify, smooth, ribbon mesh)
-# consume these point lists.
+# Stages 1-2 of the border-ribbon pipeline: turns a per-pixel identity grid (country owner,
+# territory, province, selection membership...) into boundary polylines ("chains"). Each chain
+# is the shared border between exactly two regions, traced once, running from one junction (a
+# lattice vertex where 3+ regions meet, or where a border reaches the map edge) to the next.
+# Downstream stages (simplify, smooth, ribbon mesh) consume these point lists.
 #
 # Coordinates live on the integer LATTICE of pixel CORNERS: a chain point (x, y) is the corner
 # shared by pixels, x in [0, width], y in [0, height]. Because the map Sprite2D is uncentered
@@ -30,7 +30,7 @@ var _height: int
 var _w1: int  # width + 1, the lattice-vertex row stride
 
 
-func trace(owner_ids: PackedInt32Array, width: int, height: int) -> Array[PackedVector2Array]:
+func trace(primary_ids: PackedInt32Array, width: int, height: int, same_grids: Array[PackedInt32Array] = []) -> Array[PackedVector2Array]:
 	_width = width
 	_height = height
 	_w1 = width + 1
@@ -40,7 +40,7 @@ func trace(owner_ids: PackedInt32Array, width: int, height: int) -> Array[Packed
 	_v_present.resize(_w1 * height)
 	_degree = {}
 
-	_build_edges(owner_ids)
+	_build_edges(primary_ids, same_grids)
 
 	var chains: Array[PackedVector2Array] = []
 	# Junction-anchored chains: every edge incident to a junction spawns one chain.
@@ -60,22 +60,35 @@ func trace(owner_ids: PackedInt32Array, width: int, height: int) -> Array[Packed
 	return chains
 
 
-func _build_edges(owner_ids: PackedInt32Array) -> void:
+# A crack exists where the primary ids differ AND every grid in same_grids agrees across it.
+# The same_grids are the higher border levels: e.g. a province trace passes [territory,
+# country] so cracks that are also territory or country borders are left to those layers.
+func _build_edges(primary_ids: PackedInt32Array, same_grids: Array[PackedInt32Array]) -> void:
 	for y in range(_height):
 		var row: int = y * _width
 		var below: int = row + _width
 		for x in range(_width):
-			var o: int = owner_ids[row + x]
+			var i: int = row + x
+			var o: int = primary_ids[i]
 			# Differ with right neighbour -> vertical crack at column x+1.
-			if x + 1 < _width and o != owner_ids[row + x + 1]:
+			if x + 1 < _width and o != primary_ids[i + 1] and _grids_agree(same_grids, i, i + 1):
 				_v_present[y * _w1 + (x + 1)] = 1
 				_bump(y * _w1 + (x + 1))
 				_bump((y + 1) * _w1 + (x + 1))
 			# Differ with lower neighbour -> horizontal crack at row y+1.
-			if y + 1 < _height and o != owner_ids[below + x]:
+			if y + 1 < _height and o != primary_ids[below + x] and _grids_agree(same_grids, i, below + x):
 				_h_present[(y + 1) * _width + x] = 1
 				_bump((y + 1) * _w1 + x)
 				_bump((y + 1) * _w1 + (x + 1))
+
+
+# Only called for pixel pairs whose primary ids already differ, so the per-pixel hot path
+# stays a plain int compare.
+func _grids_agree(same_grids: Array[PackedInt32Array], a: int, b: int) -> bool:
+	for grid: PackedInt32Array in same_grids:
+		if grid[a] != grid[b]:
+			return false
+	return true
 
 
 func _bump(key: int) -> void:

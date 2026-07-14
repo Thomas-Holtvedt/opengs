@@ -1,60 +1,27 @@
 
 class_name MapTextureGenerator
 
-# Main thread; selection_province_sdf_texture / selection_rect are safe to bind after this.
-signal selection_sdf_ready
-
 const NEIGHBOR_OFFSETS: Array[Vector2i] = [
 	Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)
 ]
 # Max SDF distance any shader uniform reads (country_fade_* etc). Bounded refreshes pad
 # their dirty rect by this, so it must stay >= the largest such uniform value.
 const SDF_AFFECT_RANGE: int = 128
-# Padding around the selection SDF crop; must exceed the widest ring the shader can draw
-# (selection_thickness at its pulse peak + selection_fade).
-const SELECTION_MARGIN: int = 24
 
 var lookup_texture: ImageTexture
-var border_texture: ImageTexture
-# Distance field around every province boundary. Province shapes never change at runtime,
-# so this is built once; the shader draws the AA border line from its B-channel distance.
-var province_sdf_texture: ImageTexture
 var country_sdf_texture: ImageTexture
-# Distance field around every territory boundary, built once and disk-cached. The white
-# selection ring reads it directly, so selecting a huge territory costs nothing per click.
-var territory_sdf_texture: ImageTexture
-
-# Lookup-indexed territory identity map (same 256-wide layout as MapMode): entry = the
-# territory's color, black = none. Compared against selected_territory_ids in the shader.
-var territory_id_image: Image
-var territory_id_texture: ImageTexture
-
-# Crop-sized SDF around the current selection's province boundaries, rebuilt per selection
-# change; the green ring is drawn purely from this.
-var selection_province_sdf_texture: ImageTexture
-var selection_rect: Rect2i
-
-# Async selection build state (main thread only). The request id makes newer selections
-# win: a finishing worker only publishes if its id is still current.
-var _selection_worker_busy: bool = false
-var _selection_request_id: int = 0
-var _selection_pending: Array[Province] = []
 
 # country_border_image exists only so cold gen can write the L8 mask into the disk cache;
 # the shader never samples it, so it is never uploaded as a texture.
-# The SDF images are kept so partial JFA results can be blitted in before re-uploading.
-var territory_border_image: Image
-var territory_sdf_image: Image
+# The SDF image is kept so partial JFA results can be blitted in before re-uploading.
 var country_border_image: Image
 var country_sdf_image: Image
 
 # Raw L8 mask bytes; byte writes are ~50x faster than Image.set_pixel in GDScript.
-# Territory bytes are mutated on the main thread, country bytes only by the SDF worker.
-var territory_border_bytes: PackedByteArray
+# Only mutated by the country SDF worker.
 var country_border_bytes: PackedByteArray
 
-# Accumulated bounding boxes of mask mutations awaiting refresh; no area = nothing pending.
-var _territory_dirty_box: Rect2i
+# Accumulated bounding box of mask mutations awaiting refresh; no area = nothing pending.
 var _country_dirty_box: Rect2i
 
 # Country SDF worker state: busy while a task is in flight; regions arriving meanwhile
@@ -100,22 +67,12 @@ func create_map_textures() -> void:
 
 func _load_from_cache() -> void:
 	lookup_texture = ImageTexture.create_from_image(cache.load_lookup())
-	var border_image: Image = cache.load_border()
-	border_texture = ImageTexture.create_from_image(border_image)
-	# The province SDF isn't disk-cached; one extra GPU JFA at load rebuilds it from the mask.
-	province_sdf_texture = ImageTexture.create_from_image(
-			MapTextureSDF.build_sdf(border_image.get_data(), width, height))
-	territory_border_image = cache.load_territory_border()
-	territory_border_bytes = territory_border_image.get_data()
-	territory_sdf_image = cache.load_territory_sdf()
-	territory_sdf_texture = ImageTexture.create_from_image(territory_sdf_image)
 	country_border_image = cache.load_country_border()
 	country_border_bytes = country_border_image.get_data()
 	country_sdf_image = cache.load_country_sdf()
 	country_sdf_texture = ImageTexture.create_from_image(country_sdf_image)
 	cache.load_color_map(db)
 	_apply_province_bounds(cache.load_province_bounds())
-	_build_territory_id_map()
 
 
 # Keys are packed RGB province colors ((r << 16) | (g << 8) | b).
@@ -135,17 +92,12 @@ func _generate() -> void:
 
 	var lut_data: PackedByteArray = PackedByteArray()
 	lut_data.resize(lut_size)
-	var border_data: PackedByteArray = PackedByteArray()
-	border_data.resize(border_size)
-	var territory_border_data: PackedByteArray = PackedByteArray()
-	territory_border_data.resize(border_size)
 	var country_border_data: PackedByteArray = PackedByteArray()
 	country_border_data.resize(border_size)
 
 	var color_key_to_lookup: Dictionary[int, Vector2i] = {}
 	var color_map_r: int = 0
 	var color_map_g: int = 0
-	var territory_cache: Dictionary[int, Territory] = {}
 	var owner_cache: Dictionary[int, Country] = {}
 
 	# Per-province pixel bounds, accumulated per lookup index (lookup.y * 256 + lookup.x).
@@ -195,28 +147,11 @@ func _generate() -> void:
 			if y > bounds_max_y[bounds_idx]:
 				bounds_max_y[bounds_idx] = y
 
-			var is_border: bool = _is_border_pixel(x, y, src_idx, r, g, b)
-			border_data[border_idx] = 0 if is_border else 255
-
-			var is_territory_border: bool = _is_territory_border_pixel(x, y, src_idx, r, g, b, territory_cache)
-			territory_border_data[border_idx] = 0 if is_territory_border else 255
-
 			var is_country_border: bool = _is_country_border_pixel(x, y, src_idx, r, g, b, owner_cache)
 			country_border_data[border_idx] = 0 if is_country_border else 255
 
 	var lut_image: Image = Image.create_from_data(width, height, false, Image.FORMAT_RG8, lut_data)
 	lookup_texture = ImageTexture.create_from_image(lut_image)
-	var border_image: Image = Image.create_from_data(width, height, false, Image.FORMAT_L8, border_data)
-	border_texture = ImageTexture.create_from_image(border_image)
-	print("  Province SDF (GPU JFA) - Start")
-	province_sdf_texture = ImageTexture.create_from_image(MapTextureSDF.build_sdf(border_data, width, height))
-	print("  Province SDF (GPU JFA) - End")
-	territory_border_image = Image.create_from_data(width, height, false, Image.FORMAT_L8, territory_border_data)
-	territory_border_bytes = territory_border_data
-	print("  Territory SDF (GPU JFA) - Start")
-	territory_sdf_image = MapTextureSDF.build_sdf(territory_border_data, width, height)
-	print("  Territory SDF (GPU JFA) - End")
-	territory_sdf_texture = ImageTexture.create_from_image(territory_sdf_image)
 	country_border_image = Image.create_from_data(width, height, false, Image.FORMAT_L8, country_border_data)
 	country_border_bytes = country_border_data
 	print("  Country SDF (GPU JFA) - Start")
@@ -235,9 +170,8 @@ func _generate() -> void:
 				bounds_max_x[bounds_idx] - bounds_min_x[bounds_idx] + 1,
 				bounds_max_y[bounds_idx] - bounds_min_y[bounds_idx] + 1)
 	_apply_province_bounds(province_bounds)
-	_build_territory_id_map()
 
-	cache.save(lut_image, border_image, territory_border_image, territory_sdf_image, country_border_image, country_sdf_image, province_bounds, db)
+	cache.save(lut_image, country_border_image, country_sdf_image, province_bounds, db)
 
 
 # Only tracks the dirty region; the mask rewrite happens on the worker in _country_worker_run.
@@ -307,158 +241,6 @@ func _country_sdf_apply(dirty_box: Rect2i) -> void:
 		_start_country_worker(next_box)
 
 
-# Synchronous on the main thread: territory reassignment is an editor-only action on small
-# regions, so it doesn't need the worker handoff the country ownership churn gets.
-func update_territory_borders(box: Rect2i, refresh: bool = true) -> void:
-	var clamped: Rect2i = box.intersection(Rect2i(0, 0, width, height))
-	if not clamped.has_area():
-		return
-	var territory_cache: Dictionary[int, Territory] = {}
-	for y in range(clamped.position.y, clamped.end.y):
-		var row: int = y * width
-		for x in range(clamped.position.x, clamped.end.x):
-			var src_idx: int = y * src_stride + x * bpp
-			var is_territory_border: bool = _is_territory_border_pixel(
-					x, y, src_idx, src_data[src_idx], src_data[src_idx + 1], src_data[src_idx + 2], territory_cache)
-			territory_border_bytes[row + x] = 0 if is_territory_border else 255
-	_territory_dirty_box = clamped if not _territory_dirty_box.has_area() else _territory_dirty_box.merge(clamped)
-	if refresh:
-		refresh_territory_sdf()
-
-
-func refresh_territory_sdf() -> void:
-	if not _territory_dirty_box.has_area():
-		return
-	_refresh_sdf_bounded(territory_sdf_image, territory_sdf_texture, territory_border_bytes, _territory_dirty_box)
-	_territory_dirty_box = Rect2i()
-
-
-# Runs once after cold gen / cache load; editor reassignment patches single entries.
-func _build_territory_id_map() -> void:
-	var num_rows: int = maxi(1, ceili(float(db.province_color_to_lookup.size()) / 256.0))
-	territory_id_image = Image.create(256, num_rows, false, Image.FORMAT_RGB8)
-	for province_color: Color in db.color_to_province:
-		_write_territory_id(db.color_to_province[province_color])
-	territory_id_texture = ImageTexture.create_from_image(territory_id_image)
-
-
-func update_territory_id(province: Province) -> void:
-	_write_territory_id(province)
-	territory_id_texture.update(territory_id_image)
-
-
-func _write_territory_id(province: Province) -> void:
-	if not db.province_color_to_lookup.has(province.color):
-		return
-	var lookup: Color = db.province_color_to_lookup[province.color]
-	var id_color: Color = province.territory.color if province.territory != null else Color.BLACK
-	territory_id_image.set_pixel(roundi(lookup.r * 255), roundi(lookup.g * 255), id_color)
-
-
-# Builds a distance field around the union of the selected provinces' boundaries, cropped
-# to their pixel bounds, on a worker task; selection_sdf_ready fires once the texture is
-# live. A newer call supersedes any build in flight, so stale results are never shown.
-func update_selection_sdf(provinces: Array[Province]) -> void:
-	_selection_request_id += 1
-	if _selection_worker_busy:
-		_selection_pending = provinces.duplicate()
-		return
-	_start_selection_worker(provinces, _selection_request_id)
-
-
-# Everything touching game objects resolves here on the main thread; the worker only reads
-# src_data and the plain dictionary built here.
-func _start_selection_worker(provinces: Array[Province], request_id: int) -> void:
-	_selection_worker_busy = true
-	var prov_keys: Dictionary[int, bool] = {}
-	var box: Rect2i = _province_box(provinces[0])
-	for province in provinces:
-		prov_keys[_selection_color_key(province.color)] = true
-		box = box.merge(_province_box(province))
-	box = box.grow(SELECTION_MARGIN).intersection(Rect2i(0, 0, width, height))
-	WorkerThreadPool.add_task(_selection_worker_run.bind(prov_keys, box, request_id))
-
-
-# Worker thread: membership/boundary passes and the JFA seed-buffer build. Only the GPU
-# JFA itself must stay on the main thread (RenderingDevice thread restriction).
-func _selection_worker_run(prov_keys: Dictionary[int, bool], box: Rect2i, request_id: int) -> void:
-	var cw: int = box.size.x
-	var ch: int = box.size.y
-
-	# Pass 1: membership byte per crop pixel (1 = selected province), memoized per color.
-	var membership: PackedByteArray = PackedByteArray()
-	membership.resize(cw * ch)
-	var memo: Dictionary[int, int] = {}
-	for ly in range(ch):
-		var gy: int = box.position.y + ly
-		var src_row: int = gy * src_stride
-		var local_row: int = ly * cw
-		for lx in range(cw):
-			var si: int = src_row + (box.position.x + lx) * bpp
-			var key: int = (src_data[si] << 16) | (src_data[si + 1] << 8) | src_data[si + 2]
-			var m: int
-			if memo.has(key):
-				m = memo[key]
-			else:
-				m = 1 if prov_keys.has(key) else 0
-				memo[key] = m
-			membership[local_row + lx] = m
-
-	# Pass 2: two-sided boundary mask (0 = seed, 255 = empty). Two-sided keeps the field
-	# symmetric around the true boundary, half a pixel past the seed rows (shader adds 0.5).
-	var prov_mask: PackedByteArray = PackedByteArray()
-	prov_mask.resize(cw * ch)
-	prov_mask.fill(255)
-	for ly in range(ch):
-		var local_row: int = ly * cw
-		for lx in range(cw):
-			var idx: int = local_row + lx
-			var m: int = membership[idx]
-			var diff: int = 0
-			if lx > 0:
-				diff |= m ^ membership[idx - 1]
-			if lx < cw - 1:
-				diff |= m ^ membership[idx + 1]
-			if ly > 0:
-				diff |= m ^ membership[idx - cw]
-			if ly < ch - 1:
-				diff |= m ^ membership[idx + cw]
-			if diff != 0:
-				prov_mask[idx] = 0
-
-	var seeds: PackedByteArray = MapTextureSDF.build_seeds_region(prov_mask, cw, ch, Rect2i(0, 0, cw, ch))
-	_selection_sdf_apply.call_deferred(seeds, box, request_id)
-
-
-# Main thread: GPU JFA + texture creation, published unless a newer selection superseded us.
-func _selection_sdf_apply(seeds: PackedByteArray, box: Rect2i, request_id: int) -> void:
-	_selection_worker_busy = false
-	if request_id == _selection_request_id:
-		var cw: int = box.size.x
-		var ch: int = box.size.y
-		var prov_bytes: PackedByteArray = MapTextureSDF.build_sdf_region_from_seeds(seeds, cw, ch)
-		selection_province_sdf_texture = ImageTexture.create_from_image(
-				Image.create_from_data(cw, ch, false, Image.FORMAT_RGBA8, prov_bytes))
-		selection_rect = box
-		selection_sdf_ready.emit()
-	if not _selection_pending.is_empty():
-		var next: Array[Province] = _selection_pending
-		_selection_pending = []
-		_start_selection_worker(next, _selection_request_id)
-
-
-# Measured bounds when available, the conservative center/radius square otherwise.
-func _province_box(province: Province) -> Rect2i:
-	if province.pixel_bounds.has_area():
-		return province.pixel_bounds
-	var r: int = province.bounding_radius
-	return Rect2i(province.center.x - r, province.center.y - r, r * 2 + 1, r * 2 + 1)
-
-
-func _selection_color_key(color: Color) -> int:
-	return (int(round(color.r * 255.0)) << 16) | (int(round(color.g * 255.0)) << 8) | int(round(color.b * 255.0))
-
-
 # JFA on the smallest crop containing every affected pixel (dirty_box + SDF_AFFECT_RANGE),
 # padded by another SDF_AFFECT_RANGE so the JFA sees every border those pixels could reach.
 func _refresh_sdf_bounded(sdf_image: Image, sdf_texture: ImageTexture, border_bytes: PackedByteArray, dirty_box: Rect2i) -> void:
@@ -470,44 +252,6 @@ func _refresh_sdf_bounded(sdf_image: Image, sdf_texture: ImageTexture, border_by
 	var local_affected: Rect2i = Rect2i(affected.position - crop.position, affected.size)
 	sdf_image.blit_rect(crop_image, local_affected, affected.position)
 	sdf_texture.update(sdf_image)
-
-
-func _is_border_pixel(x: int, y: int, src_idx: int, r: int, g: int, b: int) -> bool:
-	for offset in NEIGHBOR_OFFSETS:
-		var nx: int = x + offset.x
-		var ny: int = y + offset.y
-		if nx < 0 or nx >= width or ny < 0 or ny >= height:
-			continue
-		var ni: int = src_idx + offset.x * bpp + offset.y * src_stride
-		if src_data[ni] != r or src_data[ni + 1] != g or src_data[ni + 2] != b:
-			return true
-	return false
-
-
-# Two-sided: both sides of a territory boundary are marked, so the white ring straddles it.
-# The RG offset can land on either side; the shader's across test steps past it.
-func _is_territory_border_pixel(x: int, y: int, src_idx: int, r: int, g: int, b: int, _cache: Dictionary) -> bool:
-	var territory: Territory = _cached_territory(r, g, b, _cache)
-	for offset in NEIGHBOR_OFFSETS:
-		var nx: int = x + offset.x
-		var ny: int = y + offset.y
-		if nx < 0 or nx >= width or ny < 0 or ny >= height:
-			continue
-		var ni: int = src_idx + offset.x * bpp + offset.y * src_stride
-		if _cached_territory(src_data[ni], src_data[ni + 1], src_data[ni + 2], _cache) != territory:
-			return true
-	return false
-
-
-# Memoized per packed-RGB key, avoiding a Color allocation and dict lookup per pixel.
-func _cached_territory(r: int, g: int, b: int, _cache: Dictionary) -> Territory:
-	var key: int = (r << 16) | (g << 8) | b
-	if _cache.has(key):
-		return _cache[key]
-	var province: Province = db.color_to_province.get(Color(r / 255.0, g / 255.0, b / 255.0))
-	var territory: Territory = province.territory if province != null else null
-	_cache[key] = territory
-	return territory
 
 
 # One-sided: only owned pixels are marked, so the SDF's RG offset always points at a pixel
@@ -538,17 +282,57 @@ func _cached_owner(r: int, g: int, b: int, _cache: Dictionary) -> Country:
 	return owner
 
 
-# Resolves a per-pixel owner-id grid (provinces sharing a country get the same id, so only
-# inter-country and country/ocean borders become chains) and hands it to MapBorderTracer.
-# Pure reads, safe on a WorkerThreadPool task.
-func build_country_border_chains(simplify_epsilon: float = 0.0, smooth_iterations: int = 0) -> Array[PackedVector2Array]:
-	var owner_ids: PackedInt32Array = PackedInt32Array()
-	owner_ids.resize(width * height)
-	# Packed RGB -> owner id, memoized per province color.
-	var key_to_id: Dictionary[int, int] = {}
-	# Country -> shared owner id (-1 = unowned).
-	var owner_to_id: Dictionary[Country, int] = {}
-	var next_id: int = 0
+# Per-pixel identity grids for every border level, interned in one pass over the province
+# image. province_water is indexed by province id (lakes and oceans count as water) and
+# drives the land/sea split of the traced chains.
+class BorderIdGrids:
+	var province_ids: PackedInt32Array = PackedInt32Array()
+	var territory_ids: PackedInt32Array = PackedInt32Array()
+	var country_ids: PackedInt32Array = PackedInt32Array()
+	var province_water: PackedByteArray = PackedByteArray()
+
+
+# Traces every border level into ribbon-ready polylines. Levels are hierarchical, Paradox
+# style: the country trace sees every ownership crack; territory chains are suppressed where
+# the country also changes; province chains where the territory or country changes. Chains
+# flanked by a water province land in the sea_* sets. Pure reads, safe on a worker task.
+func build_border_chain_sets(simplify_epsilon: float = 0.0, smooth_iterations: int = 0) -> BorderChains:
+	var grids: BorderIdGrids = _build_border_id_grids()
+	var tracer: MapBorderTracer = MapBorderTracer.new()
+	var out: BorderChains = BorderChains.new()
+
+	# Country chains flanked by water (coastlines, lake shores) go to the coast set, which
+	# the country ribbon shows only when Map.show_coastal_country_borders is on.
+	_collect_chains(tracer.trace(grids.country_ids, width, height),
+			grids, out.country, out.coast, simplify_epsilon, smooth_iterations)
+	_collect_chains(tracer.trace(grids.territory_ids, width, height, [grids.country_ids]),
+			grids, out.territory, out.sea_territory, simplify_epsilon, smooth_iterations)
+	_collect_chains(tracer.trace(grids.province_ids, width, height, [grids.territory_ids, grids.country_ids]),
+			grids, out.province, out.sea_province, simplify_epsilon, smooth_iterations)
+
+	return out
+
+
+# Splits raw chains into the land/sea set by their flanking provinces, records the flanking
+# identity colors, and simplifies+smooths each chain on the way in.
+func _collect_chains(raw: Array[PackedVector2Array], grids: BorderIdGrids, land_set: BorderChains.ChainSet, sea_set: BorderChains.ChainSet, simplify_epsilon: float, smooth_iterations: int) -> void:
+	for chain: PackedVector2Array in raw:
+		var flank_px: Vector2i = _chain_flank_pixels(chain)
+		var target: BorderChains.ChainSet = sea_set if _flank_touches_water(flank_px, grids) else land_set
+		target.append(_postprocess_chain(chain, simplify_epsilon, smooth_iterations), _flank_color_keys(flank_px))
+
+
+func _build_border_id_grids() -> BorderIdGrids:
+	var grids: BorderIdGrids = BorderIdGrids.new()
+	grids.province_ids.resize(width * height)
+	grids.territory_ids.resize(width * height)
+	grids.country_ids.resize(width * height)
+	# Packed RGB -> (province id, territory id, country id), memoized per province color.
+	# -1 = no territory / unowned; every distinct color gets its own province id.
+	var key_to_ids: Dictionary[int, Vector3i] = {}
+	var territory_to_id: Dictionary[Territory, int] = {}
+	var country_to_id: Dictionary[Country, int] = {}
+	var next_province_id: int = 0
 	for y in range(height):
 		var srow: int = y * src_stride
 		var orow: int = y * width
@@ -558,44 +342,81 @@ func build_country_border_chains(simplify_epsilon: float = 0.0, smooth_iteration
 			var g: int = src_data[si + 1]
 			var b: int = src_data[si + 2]
 			var rgb: int = (r << 16) | (g << 8) | b
-			var id: int
-			if key_to_id.has(rgb):
-				id = key_to_id[rgb]
+			var ids: Vector3i
+			if key_to_ids.has(rgb):
+				ids = key_to_ids[rgb]
 			else:
 				var province: Province = db.color_to_province.get(Color(r / 255.0, g / 255.0, b / 255.0))
-				var owner: Country = province.province_owner if province != null else null
-				if owner == null:
-					id = -1
-				elif owner_to_id.has(owner):
-					id = owner_to_id[owner]
-				else:
-					id = next_id
-					next_id += 1
-					owner_to_id[owner] = id
-				key_to_id[rgb] = id
-			owner_ids[orow + x] = id
-	var tracer: MapBorderTracer = MapBorderTracer.new()
-	var raw: Array[PackedVector2Array] = tracer.trace(owner_ids, width, height)
-	if simplify_epsilon <= 0.0 and smooth_iterations <= 0:
-		return raw
-	var out: Array[PackedVector2Array] = []
-	for chain: PackedVector2Array in raw:
-		var closed: bool = chain.size() >= 2 and chain[0].is_equal_approx(chain[chain.size() - 1])
-		var c: PackedVector2Array = chain
-		# RDP needs a non-degenerate baseline, so only simplify open chains; loops go straight
-		# to smoothing (they're small enclaves, extra points are cheap).
-		if simplify_epsilon > 0.0 and not closed:
-			c = MapBorderTracer.simplify(c, simplify_epsilon)
-		if smooth_iterations > 0:
-			c = MapBorderTracer.smooth(c, smooth_iterations, closed)
-		out.append(c)
-	return out
+				var territory_id: int = -1
+				var country_id: int = -1
+				var is_water: bool = false
+				if province != null:
+					is_water = province.type != Province.Type.LAND
+					if province.territory != null:
+						if not territory_to_id.has(province.territory):
+							territory_to_id[province.territory] = territory_to_id.size()
+						territory_id = territory_to_id[province.territory]
+					if province.province_owner != null:
+						if not country_to_id.has(province.province_owner):
+							country_to_id[province.province_owner] = country_to_id.size()
+						country_id = country_to_id[province.province_owner]
+				ids = Vector3i(next_province_id, territory_id, country_id)
+				grids.province_water.append(1 if is_water else 0)
+				next_province_id += 1
+				key_to_ids[rgb] = ids
+			var i: int = orow + x
+			grids.province_ids[i] = ids.x
+			grids.territory_ids[i] = ids.y
+			grids.country_ids[i] = ids.z
+	return grids
+
+
+# The two pixels flanking a chain's first lattice edge identify the regions it separates.
+# Cracks only exist between two in-image pixels, so both indices are always valid. Must run
+# on RAW chains: simplify/smooth move the first points off the lattice.
+func _chain_flank_pixels(chain: PackedVector2Array) -> Vector2i:
+	var p0: Vector2 = chain[0]
+	var p1: Vector2 = chain[1]
+	if int(p0.y) == int(p1.y):
+		# Horizontal edge at lattice row y separates the pixels above and below it.
+		var x: int = mini(int(p0.x), int(p1.x))
+		var y: int = int(p0.y)
+		return Vector2i((y - 1) * width + x, y * width + x)
+	# Vertical edge at lattice column x separates the pixels left and right of it.
+	var vy: int = mini(int(p0.y), int(p1.y))
+	var vx: int = int(p0.x)
+	return Vector2i(vy * width + (vx - 1), vy * width + vx)
+
+
+func _flank_touches_water(flank_px: Vector2i, grids: BorderIdGrids) -> bool:
+	return grids.province_water[grids.province_ids[flank_px.x]] != 0 \
+			or grids.province_water[grids.province_ids[flank_px.y]] != 0
+
+
+func _flank_color_keys(flank_px: Vector2i) -> Vector2i:
+	return Vector2i(_pixel_color_key(flank_px.x), _pixel_color_key(flank_px.y))
+
+
+func _pixel_color_key(pixel_index: int) -> int:
+	@warning_ignore("integer_division")
+	var y: int = pixel_index / width
+	var x: int = pixel_index % width
+	var si: int = y * src_stride + x * bpp
+	return (src_data[si] << 16) | (src_data[si + 1] << 8) | src_data[si + 2]
+
+
+func _postprocess_chain(chain: PackedVector2Array, simplify_epsilon: float, smooth_iterations: int) -> PackedVector2Array:
+	var closed: bool = chain.size() >= 2 and chain[0].is_equal_approx(chain[chain.size() - 1])
+	var c: PackedVector2Array = chain
+	# RDP needs a non-degenerate baseline, so only simplify open chains; loops go straight
+	# to smoothing (they're small enclaves, extra points are cheap).
+	if simplify_epsilon > 0.0 and not closed:
+		c = MapBorderTracer.simplify(c, simplify_epsilon)
+	if smooth_iterations > 0:
+		c = MapBorderTracer.smooth(c, smooth_iterations, closed)
+	return c
 
 
 func set_map_textures(shader_material: ShaderMaterial) -> void:
 	shader_material.set_shader_parameter("lookup_image", lookup_texture)
-	shader_material.set_shader_parameter("province_border_image", border_texture)
-	shader_material.set_shader_parameter("province_sdf_image", province_sdf_texture)
-	shader_material.set_shader_parameter("territory_sdf_image", territory_sdf_texture)
-	shader_material.set_shader_parameter("territory_id_image", territory_id_texture)
 	shader_material.set_shader_parameter("country_sdf_image", country_sdf_texture)
