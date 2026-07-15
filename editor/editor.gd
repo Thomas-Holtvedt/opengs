@@ -48,7 +48,7 @@ func _connect_ui_editor_signals() -> void:
 	country_ui.change_ideology.connect(country_mutator.set_ideology)
 	country_ui.export_requested.connect(_on_country_editor_export_requested)
 	country_ui.create_country_requested.connect(_on_country_editor_create_country_requested)
-	
+
 	var flag_ui: FlagEditor = ui_editor.flag_editor
 	flag_ui.export_requested.connect(_on_flag_editor_export_requested)
 
@@ -74,11 +74,13 @@ func _on_selection_changed(provinces: Array[Province]) -> void:
 func _on_flag_editor_export_requested() -> void:
 	var exporter: FlagExporter = FlagExporter.new()
 	exporter.write_history(db)
-	
+
 func _on_province_editor_export_requested() -> void:
 	var exporter: ProvinceExporter = ProvinceExporter.new()
 	exporter.write_definition(db)
 	exporter.write_history(db)
+	# Territory membership is edited per province but persisted per territory.
+	TerritoryExporter.new().write_history(db)
 
 
 func _on_map_modes_map_mode_selected(mode: MapMode.Type) -> void:
