@@ -315,11 +315,140 @@ func build_border_chain_sets(simplify_epsilon: float = 0.0, smooth_iterations: i
 
 # Splits raw chains into the land/sea set by their flanking provinces, records the flanking
 # identity colors, and simplifies+smooths each chain on the way in.
+#
+# A raw chain from the tracer only ends at a JUNCTION of its own trace level (country,
+# territory, or province). At the country and territory levels that's much coarser than a
+# province: a single country-level chain can legitimately run past dozens of different
+# member provinces on each side without ever crossing a country-level junction. Since
+# chains_flanking() and the selection highlight test a chain's ONE recorded flank pair
+# against a set of specific provinces, a chain whose flank changes partway through would get
+# pulled in wholesale by a selection that only actually borders its near end — the "border
+# extends further than it should" artifact. Chains are therefore cut at every point their
+# flanking province pair changes.
+#
+# Cutting BEFORE postprocessing ruins line quality, though: flank changes arrive every few
+# lattice steps, RDP keeps piece endpoints, and Chaikin pins them, so every raw staircase
+# corner at a cut survives to the screen as a jag. Instead the cuts are carried through
+# postprocessing as ANCHORS: RDP runs per piece (anchors are its fixed endpoints), Chaikin
+# runs over the whole chain with anchors tracked to their smoothed positions
+# (MapBorderTracer.smooth_anchored), and the chain is only split at the very end. The
+# geometry is identical to smoothing the unsplit chain, adjacent pieces share their cut
+# vertex exactly, and every emitted piece has one flank pair valid along its whole length.
 func _collect_chains(raw: Array[PackedVector2Array], grids: BorderIdGrids, land_set: BorderChains.ChainSet, sea_set: BorderChains.ChainSet, simplify_epsilon: float, smooth_iterations: int) -> void:
 	for chain: PackedVector2Array in raw:
-		var flank_px: Vector2i = _chain_flank_pixels(chain)
-		var target: BorderChains.ChainSet = sea_set if _flank_touches_water(flank_px, grids) else land_set
-		target.append(_postprocess_chain(chain, simplify_epsilon, smooth_iterations), _flank_color_keys(flank_px))
+		if chain.size() < 2:
+			continue
+		for piece: Array in _split_and_postprocess(chain, grids, simplify_epsilon, smooth_iterations):
+			var points: PackedVector2Array = piece[0]
+			var flank_px: Vector2i = piece[1]
+			var target: BorderChains.ChainSet = sea_set if _flank_touches_water(flank_px, grids) else land_set
+			target.append(points, _flank_color_keys(flank_px))
+
+
+# Postprocesses one raw chain as a single polyline and splits it at every flank change.
+# Returns [PackedVector2Array points, Vector2i flank_px] pairs; flank_px is the pixel-index
+# flank of the piece's first raw edge, valid for every edge in it by construction. Flank
+# sampling must run on the RAW chain: simplify/smooth move points off the lattice.
+func _split_and_postprocess(chain: PackedVector2Array, grids: BorderIdGrids, simplify_epsilon: float, smooth_iterations: int) -> Array[Array]:
+	var n: int = chain.size()
+	var edge_count: int = n - 1
+	var closed: bool = chain[0].is_equal_approx(chain[n - 1])
+
+	# Flanking province pair per lattice edge; cut at each point index where it changes. The
+	# pair must be compared UNORDERED: _chain_flank_pixels reports (above, below) pixels for
+	# horizontal edges and (left, right) for vertical ones, so along a diagonal staircase
+	# between the same two provinces the ordered pair flips at every step — ordered
+	# comparison would cut every lattice edge into its own piece. Selection doesn't care
+	# about order either (chains_flanking tests has(x) != has(y)).
+	var edge_flanks: Array[Vector2i] = []
+	edge_flanks.resize(edge_count)
+	var cuts: PackedInt32Array = PackedInt32Array()
+	var first_pair: Vector2i = Vector2i.ZERO
+	var prev_pair: Vector2i = Vector2i.ZERO
+	for e in range(edge_count):
+		var flank_px: Vector2i = _chain_flank_pixels(chain, e)
+		edge_flanks[e] = flank_px
+		var pa: int = grids.province_ids[flank_px.x]
+		var pb: int = grids.province_ids[flank_px.y]
+		var pair: Vector2i = Vector2i(mini(pa, pb), maxi(pa, pb))
+		if e == 0:
+			first_pair = pair
+		elif pair != prev_pair:
+			cuts.append(e)
+		prev_pair = pair
+
+	var out: Array[Array] = []
+	if closed and prev_pair != first_pair:
+		cuts.insert(0, 0)  # the flank also changes across the loop's wrap point
+	if cuts.is_empty():
+		out.append([_postprocess_chain(chain, simplify_epsilon, smooth_iterations), edge_flanks[0]])
+		return out
+	if closed:
+		return _postprocess_ring_pieces(chain, edge_flanks, cuts, simplify_epsilon, smooth_iterations)
+	return _postprocess_open_pieces(chain, edge_flanks, cuts, simplify_epsilon, smooth_iterations)
+
+
+func _postprocess_open_pieces(chain: PackedVector2Array, edge_flanks: Array[Vector2i], cuts: PackedInt32Array, simplify_epsilon: float, smooth_iterations: int) -> Array[Array]:
+	# Piece j spans raw point indices [bounds[j], bounds[j + 1]].
+	var bounds: PackedInt32Array = PackedInt32Array([0])
+	bounds.append_array(cuts)
+	bounds.append(chain.size() - 1)
+	# RDP each piece between its anchors, re-concatenate, track anchor indices.
+	var pts: PackedVector2Array = PackedVector2Array()
+	var anchors: PackedInt32Array = PackedInt32Array()
+	for j in range(bounds.size() - 1):
+		var sub: PackedVector2Array = chain.slice(bounds[j], bounds[j + 1] + 1)
+		if simplify_epsilon > 0.0:
+			sub = MapBorderTracer.simplify(sub, simplify_epsilon)
+		if j == 0:
+			pts.append_array(sub)
+		else:
+			anchors.append(pts.size() - 1)
+			pts.append_array(sub.slice(1))
+	var smoothed: Array = MapBorderTracer.smooth_anchored(pts, anchors, smooth_iterations, false)
+	var spts: PackedVector2Array = smoothed[0]
+	var sanc: PackedInt32Array = smoothed[1]
+	var out: Array[Array] = []
+	var start: int = 0
+	for j in range(sanc.size()):
+		out.append([spts.slice(start, sanc[j] + 1), edge_flanks[bounds[j]]])
+		start = sanc[j]
+	out.append([spts.slice(start), edge_flanks[bounds[sanc.size()]]])
+	return out
+
+
+func _postprocess_ring_pieces(chain: PackedVector2Array, edge_flanks: Array[Vector2i], cuts: PackedInt32Array, simplify_epsilon: float, smooth_iterations: int) -> Array[Array]:
+	# The ring has m distinct points (the raw chain duplicates the first as its last). Piece
+	# j runs cyclically from point cuts[j] to cuts[j + 1], the last wrapping back to cuts[0].
+	var m: int = chain.size() - 1
+	var bounds: PackedInt32Array = PackedInt32Array()
+	bounds.append_array(cuts)
+	bounds.append(cuts[0] + m)
+	var pts: PackedVector2Array = PackedVector2Array()
+	var anchors: PackedInt32Array = PackedInt32Array()
+	for j in range(bounds.size() - 1):
+		var sub: PackedVector2Array = PackedVector2Array()
+		for k in range(bounds[j], bounds[j + 1] + 1):
+			sub.append(chain[k % m])
+		if simplify_epsilon > 0.0:
+			sub = MapBorderTracer.simplify(sub, simplify_epsilon)
+		anchors.append(pts.size())
+		pts.append_array(sub.slice(0, sub.size() - 1))  # ring carries no duplicated point
+	var smoothed: Array = MapBorderTracer.smooth_anchored(pts, anchors, smooth_iterations, true)
+	var spts: PackedVector2Array = smoothed[0]
+	var sanc: PackedInt32Array = smoothed[1]
+	var out: Array[Array] = []
+	for j in range(sanc.size()):
+		var a: int = sanc[j]
+		var b: int = sanc[(j + 1) % sanc.size()]
+		var piece: PackedVector2Array
+		if b > a:
+			piece = spts.slice(a, b + 1)
+		else:
+			piece = spts.slice(a)
+			piece.append_array(spts.slice(0, b + 1))
+		out.append([piece, edge_flanks[bounds[j] % m]])
+	return out
 
 
 func _build_border_id_grids() -> BorderIdGrids:
@@ -371,12 +500,13 @@ func _build_border_id_grids() -> BorderIdGrids:
 	return grids
 
 
-# The two pixels flanking a chain's first lattice edge identify the regions it separates.
-# Cracks only exist between two in-image pixels, so both indices are always valid. Must run
-# on RAW chains: simplify/smooth move the first points off the lattice.
-func _chain_flank_pixels(chain: PackedVector2Array) -> Vector2i:
-	var p0: Vector2 = chain[0]
-	var p1: Vector2 = chain[1]
+# The two pixels flanking a chain's lattice edge at edge_index (between chain[edge_index]
+# and chain[edge_index + 1]) identify the regions it separates. Cracks only exist between two
+# in-image pixels, so both indices are always valid. Must run on RAW chains: simplify/smooth
+# move points off the lattice.
+func _chain_flank_pixels(chain: PackedVector2Array, edge_index: int = 0) -> Vector2i:
+	var p0: Vector2 = chain[edge_index]
+	var p1: Vector2 = chain[edge_index + 1]
 	if int(p0.y) == int(p1.y):
 		# Horizontal edge at lattice row y separates the pixels above and below it.
 		var x: int = mini(int(p0.x), int(p1.x))
@@ -409,14 +539,4 @@ func _postprocess_chain(chain: PackedVector2Array, simplify_epsilon: float, smoo
 	var closed: bool = chain.size() >= 2 and chain[0].is_equal_approx(chain[chain.size() - 1])
 	var c: PackedVector2Array = chain
 	# RDP needs a non-degenerate baseline, so only simplify open chains; loops go straight
-	# to smoothing (they're small enclaves, extra points are cheap).
-	if simplify_epsilon > 0.0 and not closed:
-		c = MapBorderTracer.simplify(c, simplify_epsilon)
-	if smooth_iterations > 0:
-		c = MapBorderTracer.smooth(c, smooth_iterations, closed)
-	return c
-
-
-func set_map_textures(shader_material: ShaderMaterial) -> void:
-	shader_material.set_shader_parameter("lookup_image", lookup_texture)
-	shader_material.set_shader_parameter("country_sdf_image", country_sdf_texture)
+	

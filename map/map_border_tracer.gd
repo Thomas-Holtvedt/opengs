@@ -60,9 +60,19 @@ func trace(primary_ids: PackedInt32Array, width: int, height: int, same_grids: A
 	return chains
 
 
-# A crack exists where the primary ids differ AND every grid in same_grids agrees across it.
-# The same_grids are the higher border levels: e.g. a province trace passes [territory,
-# country] so cracks that are also territory or country borders are left to those layers.
+# A crack is PRESENT (drawn in this layer) only where the primary ids differ AND every grid
+# in same_grids agrees across it. The same_grids are the higher border levels: e.g. a
+# province trace passes [territory, country] so cracks that are also territory or country
+# borders are left to those layers.
+#
+# Junction DEGREE, however, is bumped for every primary-differing edge regardless of
+# same_grids agreement. A vertex where a same-layer edge sits right next to a
+# higher-layer-only edge (e.g. a territory boundary corner that touches a country boundary)
+# is a real 3+-region meeting point even though one incident edge is suppressed here; if
+# degree only counted present edges, that vertex would read as degree 2 and _walk would
+# thread straight through it, merging two chains with different flanking pairs into one
+# (whose recorded flank comes from the first edge only, per _chain_flank_pixels). Counting
+# the suppressed edge toward degree forces the split without ever marking it present/drawn.
 func _build_edges(primary_ids: PackedInt32Array, same_grids: Array[PackedInt32Array]) -> void:
 	for y in range(_height):
 		var row: int = y * _width
@@ -71,15 +81,17 @@ func _build_edges(primary_ids: PackedInt32Array, same_grids: Array[PackedInt32Ar
 			var i: int = row + x
 			var o: int = primary_ids[i]
 			# Differ with right neighbour -> vertical crack at column x+1.
-			if x + 1 < _width and o != primary_ids[i + 1] and _grids_agree(same_grids, i, i + 1):
-				_v_present[y * _w1 + (x + 1)] = 1
+			if x + 1 < _width and o != primary_ids[i + 1]:
 				_bump(y * _w1 + (x + 1))
 				_bump((y + 1) * _w1 + (x + 1))
+				if _grids_agree(same_grids, i, i + 1):
+					_v_present[y * _w1 + (x + 1)] = 1
 			# Differ with lower neighbour -> horizontal crack at row y+1.
-			if y + 1 < _height and o != primary_ids[below + x] and _grids_agree(same_grids, i, below + x):
-				_h_present[(y + 1) * _width + x] = 1
+			if y + 1 < _height and o != primary_ids[below + x]:
 				_bump((y + 1) * _w1 + x)
 				_bump((y + 1) * _w1 + (x + 1))
+				if _grids_agree(same_grids, i, below + x):
+					_h_present[(y + 1) * _width + x] = 1
 
 
 # Only called for pixel pairs whose primary ids already differ, so the per-pixel hot path
@@ -234,9 +246,6 @@ static func _chaikin_once(pts: PackedVector2Array, closed: bool) -> PackedVector
 	return out
 
 
-static func _perp_dist(p: Vector2, a: Vector2, b: Vector2) -> float:
-	var ab: Vector2 = b - a
-	var len2: float = ab.length_squared()
-	if len2 < 0.0000001:
-		return p.distance_to(a)
-	return absf((p.x - a.x) * ab.y - (p.y - a.y) * ab.x) / sqrt(len2)
+# Chaikin smoothing that tracks ANCHOR vertices (flank-change cut points) through every
+# pass, so a chain can be smoothed as ONE polyline and split into per-flank pieces
+# afterwards. Every pass is plain corner cutting; an anchor's cut-off corner 
