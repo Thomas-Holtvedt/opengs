@@ -34,8 +34,20 @@ const HEIGHT_OFFSET: float = 0.05
 # Provinces whose pixel_bounds rectangles are within this gap of each other merge into one
 # cluster; anything further apart is a separate landmass label-wise. Rect gaps stay tight
 # for big irregular provinces, where bounding-circle radii would bridge whole neighbours
-# (an Alaska reaching the US mainland across Canada).
-const CLUSTER_GAP: float = 60.0
+# (an Alaska reaching the US mainland across Canada). 40 splits a Norway from its Svalbard
+# — whose weight dragged the whole label axis — while island chains hold together;
+# verified against the real province image, where 40 vs 60 changes Norway alone.
+const CLUSTER_GAP: float = 40.0
+# A marched span below this fraction of the cluster's axis extent means the fitted curve
+# can't follow the landmass (an arc like a Japan): that cluster falls back to the spine
+# path through its provinces. Healthy countries measure 0.5+ and never trigger.
+const ARC_SPAN_RATIO: float = 0.35
+# Spine fallback: bins along the axis, Laplacian relax passes, Chaikin passes, and how far
+# the ends stretch toward the cluster's extreme provinces.
+const SPINE_BINS: int = 8
+const SPINE_RELAX_ITERATIONS: int = 4
+const SPINE_SMOOTH_ITERATIONS: int = 2
+const END_REACH_FACTOR: float = 0.6
 # Secondary clusters need at least this many pixels of area to earn their own label.
 const MIN_SECONDARY_CLUSTER_AREA: float = 4000.0
 # Marching step, the widest FREE run (straits, fjords, unowned land) a label may cross,
@@ -354,26 +366,112 @@ func _fit_path(country: Country, cluster: Array) -> Array:
 
 	var u_hi: float = _march_limit(sample, anchor_u, u_max)
 	var u_lo: float = _march_limit(sample, anchor_u, u_min)
+	# A collapsed span means the quadratic can't follow this landmass (an island arc, a
+	# bent coast): that cluster gets the spine path instead. Healthy clusters march 50%+
+	# of their extent and never come through here.
+	if u_hi - u_lo < (u_max - u_min) * ARC_SPAN_RATIO:
+		return _spine_path(cluster, centroid, dir, largest, u_min, u_max)
 	# Proportional end margin, so short paths on small countries aren't eaten whole.
 	var margin: float = minf(END_MARGIN, (u_hi - u_lo) * 0.1)
 	u_hi -= margin
 	u_lo += margin
-	if u_hi - u_lo < MARCH_STEP:
-		# March blocked immediately (anchor pixel on a border sliver or narrow strait):
-		# fall back to an untrimmed straight run across the largest province, so every
-		# country keeps a name — small beats absent. Capped so a huge province can't
-		# launch the run far past its own land.
-		var half_run: float = clampf(_province_radius(largest), 12.0, 60.0)
-		var run_center: Vector2 = Vector2(largest.center)
-		var run: PackedVector2Array = PackedVector2Array(
-				[run_center - dir * half_run, run_center + dir * half_run])
-		return [run, half_spread]
 
 	var points: PackedVector2Array = PackedVector2Array()
 	var samples: int = 24
 	for i in range(samples + 1):
 		points.append(sample.call(lerpf(u_lo, u_hi, float(i) / float(samples))))
 	return [points, half_spread]
+
+
+# Fallback path for clusters the quadratic cannot serve: a smoothed polyline through the
+# area-weighted centers of bins along the axis, which follows the landmass' actual bend.
+# Returns the same [points, half_spread] pair as _fit_path, with the spread re-measured
+# against the spine so archipelago letter height stays proportionate to the chain.
+func _spine_path(cluster: Array, centroid: Vector2, dir: Vector2, largest: Province, u_min: float, u_max: float) -> Array:
+	if u_max - u_min < 1.0:
+		# Single province or a degenerate stack: a short straight run across the largest.
+		var half_run: float = clampf(_province_radius(largest), 12.0, 60.0)
+		var run_center: Vector2 = Vector2(largest.center)
+		var run: PackedVector2Array = PackedVector2Array(
+				[run_center - dir * half_run, run_center + dir * half_run])
+		return [run, _spread_from(cluster, run)]
+
+	# Area-weighted center of each occupied bin along the axis. u_min and u_max both map
+	# into valid bins, so at least two bins are occupied.
+	var bin_sum: Array[Vector2] = []
+	var bin_weight: PackedFloat32Array = PackedFloat32Array()
+	bin_sum.resize(SPINE_BINS)
+	bin_weight.resize(SPINE_BINS)
+	for i in range(SPINE_BINS):
+		bin_sum[i] = Vector2.ZERO
+	for province: Province in cluster:
+		var u: float = (Vector2(province.center) - centroid).dot(dir)
+		var t: float = clampf((u - u_min) / (u_max - u_min), 0.0, 1.0)
+		var b: int = clampi(int(t * float(SPINE_BINS)), 0, SPINE_BINS - 1)
+		var w: float = _province_area(province)
+		bin_sum[b] += Vector2(province.center) * w
+		bin_weight[b] += w
+	var spine: PackedVector2Array = PackedVector2Array()
+	for i in range(SPINE_BINS):
+		if bin_weight[i] > 0.0:
+			spine.append(bin_sum[i] / bin_weight[i])
+	if spine.size() < 2:
+		return _spine_path(cluster, centroid, dir, largest, 0.0, 0.0)
+
+	# Stretch the ends toward the cluster's extreme provinces so their land carries text.
+	var head: Vector2 = (spine[0] - spine[1]).normalized()
+	var head_reach: float = (spine[0] - centroid).dot(dir) - u_min
+	spine[0] += head * absf(head_reach) * END_REACH_FACTOR
+	var tail: Vector2 = (spine[spine.size() - 1] - spine[spine.size() - 2]).normalized()
+	var tail_reach: float = u_max - (spine[spine.size() - 1] - centroid).dot(dir)
+	spine[spine.size() - 1] += tail * absf(tail_reach) * END_REACH_FACTOR
+
+	# Relax (cancel bin zigzag), then Chaikin (round what remains).
+	for _i in range(SPINE_RELAX_ITERATIONS):
+		var relaxed: PackedVector2Array = spine.duplicate()
+		for i in range(1, spine.size() - 1):
+			relaxed[i] = (spine[i - 1] + spine[i] * 2.0 + spine[i + 1]) * 0.25
+		spine = relaxed
+	for _i in range(SPINE_SMOOTH_ITERATIONS):
+		spine = _chaikin_pinned(spine)
+
+	return [spine, _spread_from(cluster, spine)]
+
+
+# Chaikin corner cutting with pinned endpoints.
+static func _chaikin_pinned(pts: PackedVector2Array) -> PackedVector2Array:
+	var n: int = pts.size()
+	if n < 3:
+		return pts
+	var out: PackedVector2Array = PackedVector2Array()
+	out.append(pts[0])
+	for i in range(n - 1):
+		out.append(pts[i] * 0.75 + pts[i + 1] * 0.25)
+		out.append(pts[i] * 0.25 + pts[i + 1] * 0.75)
+	out.append(pts[n - 1])
+	return out
+
+
+# How far the cluster's land reaches from the spine: the max over provinces of their
+# center's distance to the polyline plus their own radius.
+static func _spread_from(cluster: Array, spine: PackedVector2Array) -> float:
+	var spread: float = 0.0
+	for province: Province in cluster:
+		var center: Vector2 = Vector2(province.center)
+		var best: float = INF
+		for i in range(spine.size() - 1):
+			best = minf(best, _point_segment_distance(center, spine[i], spine[i + 1]))
+		spread = maxf(spread, best + _province_radius(province))
+	return spread
+
+
+static func _point_segment_distance(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab: Vector2 = b - a
+	var len2: float = ab.length_squared()
+	if len2 < 0.000001:
+		return p.distance_to(a)
+	var t: float = clampf((p - a).dot(ab) / len2, 0.0, 1.0)
+	return p.distance_to(a + ab * t)
 
 
 # Marches from start_u toward bound_u, returning the last u still on own land. Runs of
