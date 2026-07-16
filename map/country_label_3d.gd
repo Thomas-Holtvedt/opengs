@@ -38,10 +38,14 @@ const HEIGHT_OFFSET: float = 0.05
 # — whose weight dragged the whole label axis — while island chains hold together;
 # verified against the real province image, where 40 vs 60 changes Norway alone.
 const CLUSTER_GAP: float = 40.0
-# A marched span below this fraction of the cluster's axis extent means the fitted curve
-# can't follow the landmass (an arc like a Japan): that cluster falls back to the spine
-# path through its provinces. Healthy countries measure 0.5+ and never trigger.
+# A marched span below this fraction of the cluster's axis extent AND below the absolute
+# cap means the fitted curve can't follow the landmass (an arc like a Japan): that cluster
+# falls back to the spine path through its provinces. Both conditions matter: healthy
+# countries measure 0.5+ of their extent, and a big country with far-flung peninsulas (a
+# Mexico, whose Baja and Yucatan inflate the extent) can dip under the ratio while its
+# marched path is still hundreds of pixels of perfectly good label room.
 const ARC_SPAN_RATIO: float = 0.35
+const ARC_SPAN_MAX: float = 150.0
 # Spine fallback: bins along the axis, Laplacian relax passes, Chaikin passes, and how far
 # the ends stretch toward the cluster's extreme provinces.
 const SPINE_BINS: int = 8
@@ -369,7 +373,7 @@ func _fit_path(country: Country, cluster: Array) -> Array:
 	# A collapsed span means the quadratic can't follow this landmass (an island arc, a
 	# bent coast): that cluster gets the spine path instead. Healthy clusters march 50%+
 	# of their extent and never come through here.
-	if u_hi - u_lo < (u_max - u_min) * ARC_SPAN_RATIO:
+	if u_hi - u_lo < (u_max - u_min) * ARC_SPAN_RATIO and u_hi - u_lo < ARC_SPAN_MAX:
 		return _spine_path(cluster, centroid, dir, largest, u_min, u_max)
 	# Proportional end margin, so short paths on small countries aren't eaten whole.
 	var margin: float = minf(END_MARGIN, (u_hi - u_lo) * 0.1)
