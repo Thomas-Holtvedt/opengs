@@ -248,4 +248,75 @@ static func _chaikin_once(pts: PackedVector2Array, closed: bool) -> PackedVector
 
 # Chaikin smoothing that tracks ANCHOR vertices (flank-change cut points) through every
 # pass, so a chain can be smoothed as ONE polyline and split into per-flank pieces
-# afterwards. Every pass is plain corner cutting; an anchor's cut-off corner 
+# afterwards. Every pass is plain corner cutting; an anchor's cut-off corner is tracked as
+# the output EDGE that chords it (vertex a -> edge 2a open / 2a-1 ring, then edge e ->
+# 2e+1 open / 2e ring), and after the last pass each anchor edge's midpoint is inserted as
+# the split vertex. The midpoint is collinear on its edge, so the output geometry is
+# identical to smooth() of the whole chain — the anchors are just tracked split vertices
+# on it, shared exactly by the two pieces they separate. Open chains pin their endpoints
+# (junctions shared with other chains); anchors must be interior and ascending. Closed
+# chains are cyclic point rings WITHOUT a duplicated last point; anchors may include 0.
+# Returns [PackedVector2Array points, PackedInt32Array anchors], anchors ordered as input.
+static func smooth_anchored(points: PackedVector2Array, anchors: PackedInt32Array, iterations: int, closed: bool) -> Array:
+	if iterations <= 0 or points.size() < 3:
+		return [points, anchors]
+	var pts: PackedVector2Array
+	var edges: PackedInt32Array = PackedInt32Array()
+	edges.resize(anchors.size())
+	if closed:
+		var ring_size: int = points.size()
+		pts = _chaikin_once_ring(points)
+		for j in range(anchors.size()):
+			edges[j] = (2 * anchors[j] - 1 + 2 * ring_size) % (2 * ring_size)
+	else:
+		pts = _chaikin_once(points, false)
+		for j in range(anchors.size()):
+			edges[j] = 2 * anchors[j]
+	for _it in range(iterations - 1):
+		if closed:
+			pts = _chaikin_once_ring(pts)
+			for j in range(edges.size()):
+				edges[j] = 2 * edges[j]
+		else:
+			pts = _chaikin_once(pts, false)
+			for j in range(edges.size()):
+				edges[j] = 2 * edges[j] + 1
+	# Insert each anchor edge's midpoint as the split vertex. Distinct anchors always map to
+	# distinct edges, so a single marker per vertex suffices.
+	var n: int = pts.size()
+	var mark: PackedInt32Array = PackedInt32Array()
+	mark.resize(n)
+	mark.fill(-1)
+	for j in range(edges.size()):
+		mark[edges[j]] = j
+	var out: PackedVector2Array = PackedVector2Array()
+	var out_anchors: PackedInt32Array = PackedInt32Array()
+	out_anchors.resize(edges.size())
+	for i in range(n):
+		out.append(pts[i])
+		var j: int = mark[i]
+		if j != -1:
+			out_anchors[j] = out.size()
+			out.append((pts[i] + pts[(i + 1) % n]) * 0.5)
+	return [out, out_anchors]
+
+
+# One corner-cutting pass over a cyclic ring WITHOUT a duplicated last point (unlike
+# _chaikin_once's closed mode, which expects and re-appends the duplicate).
+static func _chaikin_once_ring(pts: PackedVector2Array) -> PackedVector2Array:
+	var n: int = pts.size()
+	var out: PackedVector2Array = PackedVector2Array()
+	for i in range(n):
+		var p0: Vector2 = pts[i]
+		var p1: Vector2 = pts[(i + 1) % n]
+		out.append(p0 * 0.75 + p1 * 0.25)
+		out.append(p0 * 0.25 + p1 * 0.75)
+	return out
+
+
+static func _perp_dist(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab: Vector2 = b - a
+	var len2: float = ab.length_squared()
+	if len2 < 0.0000001:
+		return p.distance_to(a)
+	return absf((p.x - a.x) * ab.y - (p.y - a.y) * ab.x) / sqrt(len2)

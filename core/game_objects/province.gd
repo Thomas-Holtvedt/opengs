@@ -10,13 +10,10 @@ var color: Color
 var type: Type
 var terrain: Terrain
 var center: Vector2i
-var bounding_radius: int = 150
-# Exact pixel-space bounding box on the province map, measured during map generation and
-# cached with the map textures (MapTextureGenerator). Empty until the map has been built;
-# callers should fall back to center/bounding_radius when it has no area.
 var pixel_bounds: Rect2i
+var properties: Array[ProvinceProperty] = []
 
-# Setters keep the back-references (Territory.provinces, Country.owned_provinces) in sync.
+
 var territory: Territory:
 	set(value):
 		if territory != null:
@@ -28,10 +25,10 @@ var territory: Territory:
 var province_owner: Country:
 	set(value):
 		if province_owner != null:
-			province_owner.owned_provinces.erase(self)
+			province_owner.remove_owned(self)
 		province_owner = value
 		if province_owner != null:
-			province_owner.owned_provinces.append(self)
+			province_owner.add_owned(self)
 
 var province_controller: Country
 
@@ -42,3 +39,16 @@ func _init(province_id: String, province_type: Type, province_color: Color, prov
 	self.center = province_center
 	self.type = province_type
 	self.terrain = province_terrain
+
+
+func add_property(property: ProvinceProperty) -> void:
+	properties.append(property)
+
+
+func remove_property(property: ProvinceProperty) -> void:
+	properties.erase(property)
+
+
+func find_property(type: Script) -> ProvinceProperty:
+	for property: ProvinceProperty in properties:
+		if is_instance_of(p

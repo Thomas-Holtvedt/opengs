@@ -14,6 +14,7 @@ signal change_ideology(country: Country, index: int)
 signal export_requested
 signal create_country_requested
 signal country_selected(country: Country)
+signal change_country_capital(country: Country)
 
 var database: Database
 var selected_country: Country
@@ -86,3 +87,7 @@ func _on_button_save_countries_button_up() -> void:
 
 func _on_button_create_country_button_up() -> void:
 	create_country_requested.emit()
+
+
+func _on_button_set_capital_button_up() -> void:
+	change_country_capital.emit(selected_country)

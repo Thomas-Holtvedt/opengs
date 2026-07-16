@@ -68,6 +68,9 @@ func _set_owner_of(provinces: Array[Province], new_owner: Country) -> void:
 	map.update_country_label(new_owner)
 	for old_owner: Country in old_owners:
 		map.update_country_label(old_owner)
+	# Ownership changes can move capitals (first gain, capital loss) via Country.add_owned
+	# and remove_owned, so the icons must re-place themselves.
+	map.refresh_province_icons()
 	_set_controller_of(provinces, new_owner) # Set both
 
 

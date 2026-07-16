@@ -7,11 +7,13 @@ class_name CountryMutator
 
 var map: Map
 var db: Database
+var selection: SelectionController
 
 
-func setup(target_map: Map, database: Database) -> void:
+func setup(target_map: Map, database: Database, selection_controller: SelectionController) -> void:
 	map = target_map
 	db = database
+	selection = selection_controller
 
 
 func create_country() -> Country:
@@ -56,11 +58,16 @@ func set_ideology(country: Country, index: int) -> void:
 	map.commit_map_modes()
 	map.update_map()
 
+# Makes the selected province the country's capital; ignored unless the country owns it.
+func set_capital(country: Country) -> void:
+	if country == null or selection.selected_provinces.is_empty():
+		return
+	var province: Province = selection.selected_provinces[0]
+	if province.province_owner != country:
+		return
+	country.capital = province
+	map.refresh_province_icons()
+	# The capital picks the primary label cluster, so the label may move landmass.
+	map.update_country_label(country)
 
 func _generate_unique_tag() -> String:
-	if not "NEW" in db.tag_to_country:
-		return "NEW"
-	var i: int = 2
-	while ("NEW" + str(i)) in db.tag_to_country:
-		i += 1
-	return "NEW" + str(i)

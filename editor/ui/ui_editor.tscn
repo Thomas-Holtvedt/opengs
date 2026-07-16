@@ -9,7 +9,7 @@
 [ext_resource type="Shader" uid="uid://gxsepwhwhv88" path="res://core/shaders/flag_display.gdshader" id="6_8bpo5"]
 [ext_resource type="Texture2D" uid="uid://b68adlv54p4ow" path="res://assets/flags/effects/Flag_overlay.png" id="7_gsxmr"]
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_gsxmr"]
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_osrbk"]
 resource_local_to_scene = true
 shader = ExtResource("6_8bpo5")
 shader_parameter/overlay_image = ExtResource("7_gsxmr")
@@ -47,6 +47,7 @@ tab_1/title = "Countries"
 tab_2/title = "Flags"
 
 [node name="ProvinceEditor" type="PanelContainer" parent="." unique_id=9685244]
+visible = false
 anchors_preset = 9
 anchor_bottom = 1.0
 offset_top = 31.0
@@ -138,7 +139,6 @@ layout_mode = 2
 text = "Set Center"
 
 [node name="CountryEditor" type="PanelContainer" parent="." unique_id=1824347142]
-visible = false
 anchors_preset = 9
 anchor_bottom = 1.0
 offset_top = 31.0
@@ -196,6 +196,10 @@ text = "Create Country"
 layout_mode = 2
 text = "Save Countries"
 
+[node name="ButtonSetCapital" type="Button" parent="CountryEditor/GridContainer" unique_id=687556167]
+layout_mode = 2
+text = "Set Capital"
+
 [node name="FlagEditor" type="PanelContainer" parent="." unique_id=1667561412]
 visible = false
 anchors_preset = 9
@@ -210,7 +214,7 @@ layout_mode = 2
 
 [node name="FlagDisplay" parent="FlagEditor/VB" unique_id=664549936 instance=ExtResource("5_8bpo5")]
 unique_name_in_owner = true
-material = SubResource("ShaderMaterial_gsxmr")
+material = SubResource("ShaderMaterial_osrbk")
 layout_mode = 2
 size_flags_horizontal = 4
 size_flags_vertical = 0
@@ -329,6 +333,7 @@ text = "Save Flags"
 [connection signal="item_selected" from="CountryEditor/GridContainer/OBIdeology" to="CountryEditor" method="_on_ob_ideology_item_selected"]
 [connection signal="button_up" from="CountryEditor/GridContainer/ButtonCreateCountry" to="CountryEditor" method="_on_button_create_country_button_up"]
 [connection signal="button_up" from="CountryEditor/GridContainer/ButtonSaveCountries" to="CountryEditor" method="_on_button_save_countries_button_up"]
+[connection signal="button_up" from="CountryEditor/GridContainer/ButtonSetCapital" to="CountryEditor" method="_on_button_set_capital_button_up"]
 [connection signal="item_selected" from="FlagEditor/VB/OBBackground" to="FlagEditor" method="_on_ob_background_item_selected"]
 [connection signal="color_changed" from="FlagEditor/VB/CPBBackground1" to="FlagEditor" method="_on_cpb_background_1_color_changed"]
 [connection signal="color_changed" from="FlagEditor/VB/CPBBackground2" to="FlagEditor" method="_on_cpb_background_2_color_changed"]

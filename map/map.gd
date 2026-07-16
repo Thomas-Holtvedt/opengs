@@ -56,9 +56,12 @@ var province_image: Image
 var province_image_offset: Vector2i
 var texture_generator: MapTextureGenerator
 var _selection_pulse_tween: Tween = null
+# Created in code (no scene edit needed); draws capital stars and future province markers.
+var _province_icons: ProvinceIcons3D = ProvinceIcons3D.new()
 
 
 func _ready() -> void:
+	add_child(_province_icons)
 	# One shared CPU sampler of the terrain surface; ribbons drape their NEAR meshes with it.
 	var heightmap: Texture2D = map_material_3d.get_shader_parameter("heightmap_image")
 	var terrain: TerrainSampler = TerrainSampler.new(heightmap.get_image(), near_height_scale)
@@ -73,6 +76,8 @@ func initialize(database: Database) -> void:
 	create_map_textures()
 	create_map_modes()
 	create_country_labels()
+	_province_icons.setup(province_image_offset)
+	refresh_province_icons()
 	save_debug_previews()
 	refresh_border_ribbons()
 
@@ -89,6 +94,7 @@ func _apply_map_state() -> void:
 	for ribbon: MapBorderRibbon in border_ribbons.get_children():
 		ribbon.apply_map_state(current_map_state)
 	%CountryLabels3D.visible = not height_active
+	_province_icons.apply_map_state(current_map_state)
 
 
 func create_map_textures() -> void:
@@ -140,13 +146,13 @@ func _apply_border_ribbons(chains: BorderChains) -> void:
 		refresh_border_ribbons()
 
 
-# Measured bounds grown by 1 so border flips on neighbouring provinces' pixels are captured;
-# falls back to the conservative center/radius square before the map generator has run.
+# Measured bounds grown by 1 so border flips on neighbouring provinces' pixels are captured.
+# Empty for provinces not painted on the map (update_country_borders ignores empty boxes);
+# grow(1) must not run on an empty rect, it would fabricate a 2x2 box around the origin.
 func _province_dirty_box(province: Province) -> Rect2i:
-	if province.pixel_bounds.has_area():
-		return province.pixel_bounds.grow(1)
-	var r: int = province.bounding_radius
-	return Rect2i(province.center.x - r, province.center.y - r, r * 2 + 1, r * 2 + 1)
+	if not province.pixel_bounds.has_area():
+		return Rect2i()
+	return province.pixel_bounds.grow(1)
 
 
 func refresh_country_sdf() -> void:
@@ -192,7 +198,7 @@ func create_country_labels() -> void:
 
 func create_country_label(country: Country) -> void:
 	var label_3d: CountryLabel3D = COUNTRY_LABEL_3D_SCENE.instantiate()
-	label_3d.setup(country)
+	label_3d.setup(country, province_image, db)
 	%CountryLabels3D.add_child(label_3d)
 	label_3d.refresh(country)
 
@@ -200,6 +206,11 @@ func create_country_label(country: Country) -> void:
 func rename_country_label(old_tag: String, new_tag: String) -> void:
 	if %CountryLabels3D.has_node(old_tag):
 		%CountryLabels3D.get_node(old_tag).name = new_tag
+
+
+func refresh_province_icons() -> void:
+	if db != null:
+		_province_icons.refresh(db)
 
 
 func update_country_label(country: Country) -> void:
@@ -273,10 +284,4 @@ func clear_selection() -> void:
 	selection_territory_borders.clear_chains()
 
 
-# Debug-only: dumps preview PNGs into res:// while running through the editor.
-func save_debug_previews() -> void:
-	if not OS.has_feature("editor"):
-		return
-	map_material_2d.get_shader_parameter("lookup_image").get_image().save_png("res://map/map_data/lut_preview.png")
-	texture_generator.country_sdf_texture.get_image().save_png("res://map/map_data/country_sdf_preview.png")
-	current_map_mode.get_image().save_png("res://map/map_data/cmap_preview.png")
+# Debug-only: dumps preview PNGs into res:// while running throu

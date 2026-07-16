@@ -539,4 +539,14 @@ func _postprocess_chain(chain: PackedVector2Array, simplify_epsilon: float, smoo
 	var closed: bool = chain.size() >= 2 and chain[0].is_equal_approx(chain[chain.size() - 1])
 	var c: PackedVector2Array = chain
 	# RDP needs a non-degenerate baseline, so only simplify open chains; loops go straight
-	
+	# to smoothing (they're small enclaves, extra points are cheap).
+	if simplify_epsilon > 0.0 and not closed:
+		c = MapBorderTracer.simplify(c, simplify_epsilon)
+	if smooth_iterations > 0:
+		c = MapBorderTracer.smooth(c, smooth_iterations, closed)
+	return c
+
+
+func set_map_textures(shader_material: ShaderMaterial) -> void:
+	shader_material.set_shader_parameter("lookup_image", lookup_texture)
+	shader_material.set_shader_parameter("country_sdf_image", country_sdf_texture)

@@ -22,7 +22,7 @@ func _ready() -> void:
 
 	selection.setup(map, db)
 	province_mutator.setup(map, db, selection)
-	country_mutator.setup(map, db)
+	country_mutator.setup(map, db, selection)
 
 	ui_editor.database = db
 	ui_editor.populate_buttons()
@@ -48,6 +48,7 @@ func _connect_ui_editor_signals() -> void:
 	country_ui.change_ideology.connect(country_mutator.set_ideology)
 	country_ui.export_requested.connect(_on_country_editor_export_requested)
 	country_ui.create_country_requested.connect(_on_country_editor_create_country_requested)
+	country_ui.change_country_capital.connect(country_mutator.set_capital)
 
 	var flag_ui: FlagEditor = ui_editor.flag_editor
 	flag_ui.export_requested.connect(_on_flag_editor_export_requested)

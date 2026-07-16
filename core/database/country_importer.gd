@@ -36,3 +36,13 @@ func import_history(db: Database) -> void:
 					country.ideology = Country.Ideology.COMMUNISM
 				_:
 					push_warning("Unknown ideology '%s' for country %s" % [data["ideology"], tag])
+
+		# Province history has already run, so Country.add_owned has defaulted the capital
+		# to the first owned province (null for landless countries); a valid stored capital
+		# overrides that default.
+		if data.has("capital"):
+			var capital: Province = db.id_to_province.get(data["capital"])
+			if capital != null and capital.province_owner == country:
+				country.capital = capital
+			else:
+				push_warning("Capital '%s' of country %s is missing or not owned" % [data["capital"], tag])
