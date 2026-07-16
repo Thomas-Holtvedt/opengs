@@ -1,9 +1,7 @@
 {
 	"base_name": "No name nation",
+	"capital": "PRV003148",
 	"ideology": "DEMOCRACY",
 	"map_color": [
-		0.5,
-		0.5,
-		0.5
-	]
-}
+		0.559727787971497,
+		0
