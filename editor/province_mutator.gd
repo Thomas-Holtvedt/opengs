@@ -42,13 +42,17 @@ func set_terrain(index: int) -> void:
 	for province: Province in selection.selected_provinces:
 		province.terrain = Province.Terrain.values()[index]
 		map.update_map_modes(province, false)
+		map.update_sdf_borders(MapTextureGenerator.SdfLevel.TERRAIN, province, false)
 	map.commit_map_modes()
+	map.refresh_sdf(MapTextureGenerator.SdfLevel.TERRAIN)
 	map.update_map()
 
 
 func set_territory(new_territory: Territory) -> void:
 	for province: Province in selection.selected_provinces:
 		province.territory = new_territory
+		map.update_sdf_borders(MapTextureGenerator.SdfLevel.TERRITORY, province, false)
+	map.refresh_sdf(MapTextureGenerator.SdfLevel.TERRITORY)
 	map.refresh_border_ribbons()
 	# Re-pick the selection outlines on top of the new membership.
 	map.refresh_selection()
@@ -61,9 +65,9 @@ func _set_owner_of(provinces: Array[Province], new_owner: Country) -> void:
 			old_owners.append(province.province_owner)
 		province.province_owner = new_owner
 		map.update_map_modes(province, false)
-		map.update_country_borders(province, false)
+		map.update_sdf_borders(MapTextureGenerator.SdfLevel.COUNTRY, province, false)
 	map.commit_map_modes()
-	map.refresh_country_sdf()
+	map.refresh_sdf(MapTextureGenerator.SdfLevel.COUNTRY)
 	map.update_map()
 	map.update_country_label(new_owner)
 	for old_owner: Country in old_owners:

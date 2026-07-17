@@ -4,10 +4,12 @@ class_name MapTextureCache
 const CACHE_DIR: String = "user://map_cache"
 # Bump whenever the generated content changes for the same source image (mask semantics,
 # SDF encoding, downsampling, ...) so stale caches regenerate instead of being loaded.
-const CACHE_VERSION: int = 6
+const CACHE_VERSION: int = 7
 const LOOKUP_FILE: String = "lookup_texture.png"
-const COUNTRY_BORDER_FILE: String = "country_border_texture.png"
-const COUNTRY_SDF_FILE: String = "country_sdf_texture_dist.png"
+# Indexed by MapTextureGenerator.SdfLevel; one border mask + SDF file pair per level.
+const SDF_LEVEL_NAMES: Array[String] = ["country", "territory", "province", "terrain"]
+const BORDER_FILE: String = "%s_border_texture.png"
+const SDF_FILE: String = "%s_sdf_texture_dist.png"
 const COLOR_MAP_FILE: String = "province_color_to_lookup.data"
 const PROVINCE_BOUNDS_FILE: String = "province_bounds.data"
 
@@ -18,22 +20,24 @@ var available: bool
 func _init(src_data: PackedByteArray) -> void:
 	cache_id = Marshalls.raw_to_base64(src_data).md5_text() + "_v%d" % CACHE_VERSION
 	available = FileAccess.file_exists(_cache_path(LOOKUP_FILE)) \
-			and FileAccess.file_exists(_cache_path(COUNTRY_BORDER_FILE)) \
-			and FileAccess.file_exists(_cache_path(COUNTRY_SDF_FILE)) \
 			and FileAccess.file_exists(_cache_path(COLOR_MAP_FILE)) \
 			and FileAccess.file_exists(_cache_path(PROVINCE_BOUNDS_FILE))
+	for level_name: String in SDF_LEVEL_NAMES:
+		available = available \
+				and FileAccess.file_exists(_cache_path(BORDER_FILE % level_name)) \
+				and FileAccess.file_exists(_cache_path(SDF_FILE % level_name))
 
 
 func load_lookup() -> Image:
 	return _load_image(LOOKUP_FILE, Image.FORMAT_RG8)
 
 
-func load_country_border() -> Image:
-	return _load_image(COUNTRY_BORDER_FILE, Image.FORMAT_L8)
+func load_border(level: int) -> Image:
+	return _load_image(BORDER_FILE % SDF_LEVEL_NAMES[level], Image.FORMAT_L8)
 
 
-func load_country_sdf() -> Image:
-	return _load_image(COUNTRY_SDF_FILE, Image.FORMAT_RGBA8)
+func load_sdf(level: int) -> Image:
+	return _load_image(SDF_FILE % SDF_LEVEL_NAMES[level], Image.FORMAT_RGBA8)
 
 
 func load_color_map(db: Database) -> void:
@@ -57,11 +61,12 @@ func load_province_bounds() -> Dictionary:
 	return bounds
 
 
-func save(lookup_image: Image, country_border_image: Image, country_sdf_image: Image, province_bounds: Dictionary, db: Database) -> void:
+func save(lookup_image: Image, border_images: Array[Image], sdf_images: Array[Image], province_bounds: Dictionary, db: Database) -> void:
 	DirAccess.make_dir_recursive_absolute(CACHE_DIR + "/" + cache_id)
 	lookup_image.save_png(_cache_path(LOOKUP_FILE))
-	country_border_image.save_png(_cache_path(COUNTRY_BORDER_FILE))
-	country_sdf_image.save_png(_cache_path(COUNTRY_SDF_FILE))
+	for level: int in range(SDF_LEVEL_NAMES.size()):
+		border_images[level].save_png(_cache_path(BORDER_FILE % SDF_LEVEL_NAMES[level]))
+		sdf_images[level].save_png(_cache_path(SDF_FILE % SDF_LEVEL_NAMES[level]))
 	var bounds_file: FileAccess = FileAccess.open(_cache_path(PROVINCE_BOUNDS_FILE), FileAccess.WRITE)
 	if bounds_file == null:
 		push_error("Failed to open: " + _cache_path(PROVINCE_BOUNDS_FILE))

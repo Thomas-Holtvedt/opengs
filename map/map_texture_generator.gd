@@ -1,33 +1,52 @@
 
 class_name MapTextureGenerator
 
+# Border levels an SDF is built for; every map mode fades along exactly one of these
+# (POLITICAL and IDEOLOGY share COUNTRY — see MapMode.sdf_level).
+enum SdfLevel { COUNTRY, TERRITORY, PROVINCE, TERRAIN }
+const SDF_LEVEL_COUNT: int = 4
+
 const NEIGHBOR_OFFSETS: Array[Vector2i] = [
 	Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)
 ]
-# Max SDF distance any shader uniform reads (country_fade_* etc). Bounded refreshes pad
+# Max SDF distance any shader uniform reads (region_fade_* etc). Bounded refreshes pad
 # their dirty rect by this, so it must stay >= the largest such uniform value.
 const SDF_AFFECT_RANGE: int = 128
 
+
+# One SDF pipeline per border level.
+# border_image exists only so cold gen can write the L8 mask into the disk cache; the shader
+# never samples it, so it is never uploaded as a texture. The SDF image is kept so partial
+# JFA results can be blitted in before re-uploading. border_bytes is the raw L8 mask; byte
+# writes are ~50x faster than Image.set_pixel in GDScript, and only this layer's own worker
+# mutates them. dirty_box accumulates mask mutations awaiting refresh (no area = nothing
+# pending); worker_busy is true while a task is in flight, and regions arriving meanwhile
+# accumulate in pending_box and run as a follow-up task.
+class SdfLayer:
+	var level: int
+	var border_image: Image
+	var border_bytes: PackedByteArray
+	var sdf_image: Image
+	var sdf_texture: ImageTexture
+	var dirty_box: Rect2i
+	var worker_busy: bool = false
+	var pending_box: Rect2i
+
+	func _init(p_level: int) -> void:
+		level = p_level
+
+
+# Region-identity memo for one mask pass. Never persisted: ownership, territory membership
+# and terrain can all change between passes, so each pass interns fresh ids.
+class RegionIdMemo:
+	# Packed RGB -> per-level region ids (Vector4i indexed by SdfLevel); -1 = no region.
+	var ids: Dictionary[int, Vector4i] = {}
+	var country_ids: Dictionary[Country, int] = {}
+	var territory_ids: Dictionary[Territory, int] = {}
+
+
 var lookup_texture: ImageTexture
-var country_sdf_texture: ImageTexture
-
-# country_border_image exists only so cold gen can write the L8 mask into the disk cache;
-# the shader never samples it, so it is never uploaded as a texture.
-# The SDF image is kept so partial JFA results can be blitted in before re-uploading.
-var country_border_image: Image
-var country_sdf_image: Image
-
-# Raw L8 mask bytes; byte writes are ~50x faster than Image.set_pixel in GDScript.
-# Only mutated by the country SDF worker.
-var country_border_bytes: PackedByteArray
-
-# Accumulated bounding box of mask mutations awaiting refresh; no area = nothing pending.
-var _country_dirty_box: Rect2i
-
-# Country SDF worker state: busy while a task is in flight; regions arriving meanwhile
-# accumulate in _country_pending_box and run as a follow-up task.
-var _country_worker_busy: bool = false
-var _country_pending_box: Rect2i
+var layers: Array[SdfLayer] = []
 
 # Injected once; workers only read provinces/ownership from it, never mutate.
 var db: Database
@@ -51,7 +70,13 @@ func _init(p_province_image: Image, p_db: Database) -> void:
 	@warning_ignore("integer_division")
 	bpp = src_data.size() / (width * height)
 	src_stride = width * bpp
+	for level: int in range(SDF_LEVEL_COUNT):
+		layers.append(SdfLayer.new(level))
 	cache = MapTextureCache.new(src_data)
+
+
+func sdf_texture(level: SdfLevel) -> ImageTexture:
+	return layers[level].sdf_texture
 
 
 func create_map_textures() -> void:
@@ -67,10 +92,11 @@ func create_map_textures() -> void:
 
 func _load_from_cache() -> void:
 	lookup_texture = ImageTexture.create_from_image(cache.load_lookup())
-	country_border_image = cache.load_country_border()
-	country_border_bytes = country_border_image.get_data()
-	country_sdf_image = cache.load_country_sdf()
-	country_sdf_texture = ImageTexture.create_from_image(country_sdf_image)
+	for layer: SdfLayer in layers:
+		layer.border_image = cache.load_border(layer.level)
+		layer.border_bytes = layer.border_image.get_data()
+		layer.sdf_image = cache.load_sdf(layer.level)
+		layer.sdf_texture = ImageTexture.create_from_image(layer.sdf_image)
 	cache.load_color_map(db)
 	_apply_province_bounds(cache.load_province_bounds())
 
@@ -92,13 +118,16 @@ func _generate() -> void:
 
 	var lut_data: PackedByteArray = PackedByteArray()
 	lut_data.resize(lut_size)
-	var country_border_data: PackedByteArray = PackedByteArray()
-	country_border_data.resize(border_size)
+	var masks: Array[PackedByteArray] = []
+	for layer: SdfLayer in layers:
+		var mask: PackedByteArray = PackedByteArray()
+		mask.resize(border_size)
+		masks.append(mask)
 
 	var color_key_to_lookup: Dictionary[int, Vector2i] = {}
 	var color_map_r: int = 0
 	var color_map_g: int = 0
-	var owner_cache: Dictionary[int, Country] = {}
+	var region_memo: RegionIdMemo = RegionIdMemo.new()
 
 	# Per-province pixel bounds, accumulated per lookup index (lookup.y * 256 + lookup.x).
 	# Packed arrays instead of a Dictionary keep the per-pixel cost to compares.
@@ -147,17 +176,20 @@ func _generate() -> void:
 			if y > bounds_max_y[bounds_idx]:
 				bounds_max_y[bounds_idx] = y
 
-			var is_country_border: bool = _is_country_border_pixel(x, y, src_idx, r, g, b, owner_cache)
-			country_border_data[border_idx] = 0 if is_country_border else 255
+			var ids: Vector4i = _region_ids(r, g, b, region_memo)
+			var border_flags: int = _border_flags(x, y, src_idx, ids, region_memo)
+			for level: int in range(SDF_LEVEL_COUNT):
+				masks[level][border_idx] = 0 if (border_flags >> level) & 1 else 255
 
 	var lut_image: Image = Image.create_from_data(width, height, false, Image.FORMAT_RG8, lut_data)
 	lookup_texture = ImageTexture.create_from_image(lut_image)
-	country_border_image = Image.create_from_data(width, height, false, Image.FORMAT_L8, country_border_data)
-	country_border_bytes = country_border_data
-	print("  Country SDF (GPU JFA) - Start")
-	country_sdf_image = MapTextureSDF.build_sdf(country_border_data, width, height)
-	print("  Country SDF (GPU JFA) - End")
-	country_sdf_texture = ImageTexture.create_from_image(country_sdf_image)
+	for layer: SdfLayer in layers:
+		layer.border_bytes = masks[layer.level]
+		layer.border_image = Image.create_from_data(width, height, false, Image.FORMAT_L8, masks[layer.level])
+		print("  %s SDF (GPU JFA) - Start" % SdfLevel.keys()[layer.level].capitalize())
+		layer.sdf_image = MapTextureSDF.build_sdf(masks[layer.level], width, height)
+		print("  %s SDF (GPU JFA) - End" % SdfLevel.keys()[layer.level].capitalize())
+		layer.sdf_texture = ImageTexture.create_from_image(layer.sdf_image)
 
 	var province_bounds: Dictionary[int, Rect2i] = {}
 	for key: int in color_key_to_lookup:
@@ -171,115 +203,147 @@ func _generate() -> void:
 				bounds_max_y[bounds_idx] - bounds_min_y[bounds_idx] + 1)
 	_apply_province_bounds(province_bounds)
 
-	cache.save(lut_image, country_border_image, country_sdf_image, province_bounds, db)
+	cache.save(lut_image, _border_images(), _sdf_images(), province_bounds, db)
 
 
-# Only tracks the dirty region; the mask rewrite happens on the worker in _country_worker_run.
-func update_country_borders(box: Rect2i, refresh: bool = true) -> void:
+func _border_images() -> Array[Image]:
+	var images: Array[Image] = []
+	for layer: SdfLayer in layers:
+		images.append(layer.border_image)
+	return images
+
+
+func _sdf_images() -> Array[Image]:
+	var images: Array[Image] = []
+	for layer: SdfLayer in layers:
+		images.append(layer.sdf_image)
+	return images
+
+
+# Only tracks the dirty region; the mask rewrite happens on the layer's worker task.
+func update_borders(level: SdfLevel, box: Rect2i, refresh: bool = true) -> void:
+	var layer: SdfLayer = layers[level]
 	var clamped: Rect2i = box.intersection(Rect2i(0, 0, width, height))
 	if not clamped.has_area():
 		return
-	_country_dirty_box = clamped if not _country_dirty_box.has_area() else _country_dirty_box.merge(clamped)
+	layer.dirty_box = clamped if not layer.dirty_box.has_area() else layer.dirty_box.merge(clamped)
 	if refresh:
-		refresh_country_sdf()
+		refresh_sdf(level)
 
 
 # Hands the accumulated dirty region to a worker task and returns immediately; the visible
 # fade band updates once the deferred apply runs on a later main-thread frame.
-func refresh_country_sdf() -> void:
-	if not _country_dirty_box.has_area():
+func refresh_sdf(level: SdfLevel) -> void:
+	var layer: SdfLayer = layers[level]
+	if not layer.dirty_box.has_area():
 		return
-	var dirty_box: Rect2i = _country_dirty_box
-	_country_dirty_box = Rect2i()
+	var dirty_box: Rect2i = layer.dirty_box
+	layer.dirty_box = Rect2i()
 
-	if _country_worker_busy:
-		_country_pending_box = _country_pending_box.merge(dirty_box) if _country_pending_box.has_area() else dirty_box
+	if layer.worker_busy:
+		layer.pending_box = layer.pending_box.merge(dirty_box) if layer.pending_box.has_area() else dirty_box
 		return
 
-	_start_country_worker(dirty_box)
+	_start_sdf_worker(layer, dirty_box)
 
 
-func _start_country_worker(dirty_box: Rect2i) -> void:
-	_country_worker_busy = true
-	WorkerThreadPool.add_task(_country_worker_run.bind(dirty_box))
+func _start_sdf_worker(layer: SdfLayer, dirty_box: Rect2i) -> void:
+	layer.worker_busy = true
+	WorkerThreadPool.add_task(_sdf_worker_run.bind(layer, dirty_box))
 
 
-# Worker thread: rewrites country_border_bytes for the dirty region, then defers the GPU
+# Worker thread: rewrites the layer's mask bytes for the dirty region, then defers the GPU
 # work back to the main thread. The JFA must NOT run here; Godot restricts a RenderingDevice
 # to the thread that created it, and MapTextureSDF's is created on the main thread.
-# Concurrency: country_border_bytes is only read by main after this task finishes
-# (call_deferred); src_data and db.color_to_province are immutable after init; ownership can
-# change mid-task, but the next refresh reconciles that.
-func _country_worker_run(dirty_box: Rect2i) -> void:
+# Concurrency: a layer's border_bytes are only read by main after its own task finishes
+# (call_deferred); src_data and db.color_to_province are immutable after init; region data
+# can change mid-task, but the next refresh reconciles that.
+func _sdf_worker_run(layer: SdfLayer, dirty_box: Rect2i) -> void:
 	var x_min: int = dirty_box.position.x
 	var x_max: int = dirty_box.position.x + dirty_box.size.x - 1
 	var y_min: int = dirty_box.position.y
 	var y_max: int = dirty_box.position.y + dirty_box.size.y - 1
-	var owner_cache: Dictionary[int, Country] = {}
+	var region_memo: RegionIdMemo = RegionIdMemo.new()
 
 	for y in range(y_min, y_max + 1):
 		var row: int = y * width
 		for x in range(x_min, x_max + 1):
 			var src_idx: int = y * src_stride + x * bpp
-			var r: int = src_data[src_idx]
-			var g: int = src_data[src_idx + 1]
-			var b: int = src_data[src_idx + 2]
-			var is_country_border: bool = _is_country_border_pixel(x, y, src_idx, r, g, b, owner_cache)
-			country_border_bytes[row + x] = 0 if is_country_border else 255
+			var ids: Vector4i = _region_ids(src_data[src_idx], src_data[src_idx + 1], src_data[src_idx + 2], region_memo)
+			var border_flags: int = _border_flags(x, y, src_idx, ids, region_memo)
+			layer.border_bytes[row + x] = 0 if (border_flags >> layer.level) & 1 else 255
 
-	_country_sdf_apply.call_deferred(dirty_box)
+	_sdf_apply.call_deferred(layer, dirty_box)
 
 
 # Main thread (deferred from the worker): GPU JFA on the dirty crop, blit, texture upload.
-func _country_sdf_apply(dirty_box: Rect2i) -> void:
-	_refresh_sdf_bounded(country_sdf_image, country_sdf_texture, country_border_bytes, dirty_box)
+func _sdf_apply(layer: SdfLayer, dirty_box: Rect2i) -> void:
+	_refresh_sdf_bounded(layer.sdf_image, layer.sdf_texture, layer.border_bytes, dirty_box)
 
-	_country_worker_busy = false
-	if _country_pending_box.has_area():
-		var next_box: Rect2i = _country_pending_box
-		_country_pending_box = Rect2i()
-		_start_country_worker(next_box)
+	layer.worker_busy = false
+	if layer.pending_box.has_area():
+		var next_box: Rect2i = layer.pending_box
+		layer.pending_box = Rect2i()
+		_start_sdf_worker(layer, next_box)
 
 
 # JFA on the smallest crop containing every affected pixel (dirty_box + SDF_AFFECT_RANGE),
 # padded by another SDF_AFFECT_RANGE so the JFA sees every border those pixels could reach.
-func _refresh_sdf_bounded(sdf_image: Image, sdf_texture: ImageTexture, border_bytes: PackedByteArray, dirty_box: Rect2i) -> void:
+func _refresh_sdf_bounded(target_image: Image, target_texture: ImageTexture, border_bytes: PackedByteArray, dirty_box: Rect2i) -> void:
 	var image_bounds: Rect2i = Rect2i(0, 0, width, height)
 	var affected: Rect2i = dirty_box.grow(SDF_AFFECT_RANGE).intersection(image_bounds)
 	var crop: Rect2i = affected.grow(SDF_AFFECT_RANGE).intersection(image_bounds)
 	var crop_data: PackedByteArray = MapTextureSDF.build_sdf_region(border_bytes, width, height, crop)
 	var crop_image: Image = Image.create_from_data(crop.size.x, crop.size.y, false, Image.FORMAT_RGBA8, crop_data)
 	var local_affected: Rect2i = Rect2i(affected.position - crop.position, affected.size)
-	sdf_image.blit_rect(crop_image, local_affected, affected.position)
-	sdf_texture.update(sdf_image)
+	target_image.blit_rect(crop_image, local_affected, affected.position)
+	target_texture.update(target_image)
 
 
-# One-sided: only owned pixels are marked, so the SDF's RG offset always points at a pixel
-# carrying the owner's color — map2d.gdshader relies on this to bleed country color outwards.
-func _is_country_border_pixel(x: int, y: int, src_idx: int, r: int, g: int, b: int, _cache: Dictionary) -> bool:
-	var owner: Country = _cached_owner(r, g, b, _cache)
-	if owner == null:
-		return false
+# Bitmask (1 << SdfLevel) of levels this pixel is a border of. Every mask is one-sided:
+# only pixels inside a region are marked, so the SDF's RG offset always points at a pixel
+# carrying the region's color — map2d.gdshader relies on this to bleed region color outwards.
+func _border_flags(x: int, y: int, src_idx: int, ids: Vector4i, memo: RegionIdMemo) -> int:
+	var flags: int = 0
 	for offset in NEIGHBOR_OFFSETS:
 		var nx: int = x + offset.x
 		var ny: int = y + offset.y
 		if nx < 0 or nx >= width or ny < 0 or ny >= height:
 			continue
 		var ni: int = src_idx + offset.x * bpp + offset.y * src_stride
-		if _cached_owner(src_data[ni], src_data[ni + 1], src_data[ni + 2], _cache) != owner:
-			return true
-	return false
+		var neighbor_ids: Vector4i = _region_ids(src_data[ni], src_data[ni + 1], src_data[ni + 2], memo)
+		for level: int in range(SDF_LEVEL_COUNT):
+			if ids[level] != -1 and neighbor_ids[level] != ids[level]:
+				flags |= 1 << level
+	return flags
 
 
-# Memoized per packed-RGB key, avoiding a Color allocation and dict lookup per pixel.
-func _cached_owner(r: int, g: int, b: int, _cache: Dictionary) -> Country:
+# Memoized per packed-RGB key, avoiding a Color allocation and dict lookups per pixel.
+# COUNTRY follows ownership (unowned = -1, matching the shader's black "unowned" test);
+# the land-only levels give each land province its territory id, its own unique id, and
+# its terrain value respectively, so water always sits on the unmarked side.
+func _region_ids(r: int, g: int, b: int, memo: RegionIdMemo) -> Vector4i:
 	var key: int = (r << 16) | (g << 8) | b
-	if _cache.has(key):
-		return _cache[key]
+	if memo.ids.has(key):
+		return memo.ids[key]
 	var province: Province = db.color_to_province.get(Color(r / 255.0, g / 255.0, b / 255.0))
-	var owner: Country = province.province_owner if province != null else null
-	_cache[key] = owner
-	return owner
+	var ids: Vector4i = Vector4i(-1, -1, -1, -1)
+	if province != null:
+		if province.province_owner != null:
+			ids[SdfLevel.COUNTRY] = _intern_id(memo.country_ids, province.province_owner)
+		if province.type == Province.Type.LAND:
+			if province.territory != null:
+				ids[SdfLevel.TERRITORY] = _intern_id(memo.territory_ids, province.territory)
+			ids[SdfLevel.PROVINCE] = memo.ids.size()
+			ids[SdfLevel.TERRAIN] = province.terrain
+	memo.ids[key] = ids
+	return ids
+
+
+func _intern_id(pool: Dictionary, key: Variant) -> int:
+	if not pool.has(key):
+		pool[key] = pool.size()
+	return pool[key]
 
 
 # Per-pixel identity grids for every border level, interned in one pass over the province
@@ -547,6 +611,7 @@ func _postprocess_chain(chain: PackedVector2Array, simplify_epsilon: float, smoo
 	return c
 
 
+# Binds the static textures; Map.update_map re-binds region_sdf_image per map mode.
 func set_map_textures(shader_material: ShaderMaterial) -> void:
 	shader_material.set_shader_parameter("lookup_image", lookup_texture)
-	shader_material.set_shader_parameter("country_sdf_image", country_sdf_texture)
+	shader_material.set_shader_parameter("region_sdf_image", sdf_texture(SdfLevel.COUNTRY))

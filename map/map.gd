@@ -106,8 +106,10 @@ func create_map_textures() -> void:
 	texture_generator.set_map_textures(map_material_2d)
 
 
-func update_country_borders(province: Province, refresh: bool = true) -> void:
-	texture_generator.update_country_borders(_province_dirty_box(province), refresh)
+# Marks a province's pixels dirty on one SDF border level (country for ownership changes,
+# territory / terrain for the matching edits); pass refresh = false to batch and refresh once.
+func update_sdf_borders(level: MapTextureGenerator.SdfLevel, province: Province, refresh: bool = true) -> void:
+	texture_generator.update_borders(level, _province_dirty_box(province), refresh)
 
 
 # Rebuilds every ribbon layer from current ownership/territory data. The heavy full-map pass
@@ -147,7 +149,7 @@ func _apply_border_ribbons(chains: BorderChains) -> void:
 
 
 # Measured bounds grown by 1 so border flips on neighbouring provinces' pixels are captured.
-# Empty for provinces not painted on the map (update_country_borders ignores empty boxes);
+# Empty for provinces not painted on the map (update_borders ignores empty boxes);
 # grow(1) must not run on an empty rect, it would fabricate a 2x2 box around the origin.
 func _province_dirty_box(province: Province) -> Rect2i:
 	if not province.pixel_bounds.has_area():
@@ -155,10 +157,11 @@ func _province_dirty_box(province: Province) -> Rect2i:
 	return province.pixel_bounds.grow(1)
 
 
-func refresh_country_sdf() -> void:
-	texture_generator.refresh_country_sdf()
+func refresh_sdf(level: MapTextureGenerator.SdfLevel) -> void:
+	texture_generator.refresh_sdf(level)
 	# Every owner-change path funnels through here, so this one hook keeps the ribbons fresh.
-	refresh_border_ribbons()
+	if level == MapTextureGenerator.SdfLevel.COUNTRY:
+		refresh_border_ribbons()
 
 
 func get_pixel_lookup_color(mouse_pos: Vector2) -> Color:
@@ -221,8 +224,8 @@ func update_country_label(country: Country) -> void:
 
 func update_map() -> void:
 	map_material_2d.set_shader_parameter("color_map_image", current_map_mode)
-	var apply_fade: bool = current_map_mode.type == MapMode.Type.POLITICAL or current_map_mode.type == MapMode.Type.IDEOLOGY
-	map_material_2d.set_shader_parameter("apply_country_fade", apply_fade)
+	map_material_2d.set_shader_parameter("region_sdf_image", texture_generator.sdf_texture(current_map_mode.sdf_level()))
+	map_material_2d.set_shader_parameter("apply_region_fade", true)
 
 
 func set_map_mode(map_mode: MapMode.Type) -> void:
@@ -284,4 +287,10 @@ func clear_selection() -> void:
 	selection_territory_borders.clear_chains()
 
 
-# Debug-only: dumps preview PNGs into res:// while running throu
+# Debug-only: dumps preview PNGs into res:// while running through the editor.
+func save_debug_previews() -> void:
+	if not OS.has_feature("editor"):
+		return
+	map_material_2d.get_shader_parameter("lookup_image").get_image().save_png("res://map/map_data/lut_preview.png")
+	texture_generator.sdf_texture(MapTextureGenerator.SdfLevel.COUNTRY).get_image().save_png("res://map/map_data/country_sdf_preview.png")
+	current_map_mode.get_image().save_png("res://map/map_data/cmap_preview.png")

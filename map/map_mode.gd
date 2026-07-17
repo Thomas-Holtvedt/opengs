@@ -24,6 +24,18 @@ func _init(province_color_to_lookup: Dictionary[Color, Color], color_to_province
 	self.set_image(color_map)
 
 
+# The border level whose SDF the map2d shader fades along while this mode is active.
+func sdf_level() -> MapTextureGenerator.SdfLevel:
+	match type:
+		Type.TERRITORY:
+			return MapTextureGenerator.SdfLevel.TERRITORY
+		Type.PROVINCE:
+			return MapTextureGenerator.SdfLevel.PROVINCE
+		Type.TERRAIN:
+			return MapTextureGenerator.SdfLevel.TERRAIN
+	return MapTextureGenerator.SdfLevel.COUNTRY
+
+
 func update_province(province: Province) -> void:
 	if province.type != Province.Type.LAND:
 		return
