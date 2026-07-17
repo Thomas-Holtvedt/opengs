@@ -49,10 +49,21 @@ func set_terrain(index: int) -> void:
 
 
 func set_territory(new_territory: Territory) -> void:
+	var affected_territories: Dictionary[Territory, bool] = {new_territory: true}
 	for province: Province in selection.selected_provinces:
+		if province.territory != null:
+			affected_territories[province.territory] = true
 		province.territory = new_territory
 		map.update_sdf_borders(MapTextureGenerator.SdfLevel.TERRITORY, province, false)
+	# The territory map mode colors every member by its territory's representative province
+	# (territory.provinces[0]), which a membership change can swap on both the old and the
+	# new territory — recolor every member of each affected territory, not just the moved ones.
+	for territory: Territory in affected_territories:
+		for province: Province in territory.provinces:
+			map.update_map_modes(province, false)
+	map.commit_map_modes()
 	map.refresh_sdf(MapTextureGenerator.SdfLevel.TERRITORY)
+	map.update_map()
 	map.refresh_border_ribbons()
 	# Re-pick the selection outlines on top of the new membership.
 	map.refresh_selection()
