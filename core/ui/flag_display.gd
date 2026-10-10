@@ -23,11 +23,11 @@ func _resolve_texture(texture_name: String) -> Texture2D:
 	if database == null:
 		push_warning("FlagDisplay has no database; cannot resolve texture '%s'" % texture_name)
 		return null
-	if database.flag_backgrounds.has(texture_name):
-		return database.flag_backgrounds[texture_name]
-	if database.flag_icons.has(texture_name):
-		return database.flag_icons[texture_name]
-	if database.flag_icons_colored.has(texture_name):
-		return database.flag_icons_colored[texture_name]
+	if database.flag_data.backgrounds.has(texture_name):
+		return database.flag_data.backgrounds[texture_name]
+	if database.flag_data.icons.has(texture_name):
+		return database.flag_data.icons[texture_name]
+	if database.flag_data.icons_colored.has(texture_name):
+		return database.flag_data.icons_colored[texture_name]
 	push_warning("Unknown flag texture '%s'" % texture_name)
 	return null

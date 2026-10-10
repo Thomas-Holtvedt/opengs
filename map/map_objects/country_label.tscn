@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://bk7efpm6ii36j"]
+
+[ext_resource type="Script" uid="uid://ycwvk0w6r28m" path="res://map/map_objects/country_label.gd" id="1_fpwd0"]
+
+[node name="CountryLabel" type="Node3D" unique_id=155751490]
+script = ExtResource("1_fpwd0")

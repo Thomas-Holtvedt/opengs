@@ -5,12 +5,20 @@ class_name Province
 enum Type { LAND, LAKE, OCEAN }
 enum Terrain { FOREST, HILLS, MOUNTAIN, PLAINS, URBAN, JUNGLE, MARSH, DESERT, DEEP_OCEAN, SHALLOW_SEA, FJORDS, LAKES }
 
+static func is_land(p: Province) -> bool:
+	return p.type == Type.LAND
+
+static func is_ocean(p: Province) -> bool:
+	return p.type == Type.OCEAN
+
 var id: String
 var color: Color
 var type: Type
 var terrain: Terrain
 var center: Vector2i
 var pixel_bounds: Rect2i
+## Position in the color map, assigned by Database.set_province in import order.
+var lookup_index: int = -1
 var properties: Array[ProvinceProperty] = []
 
 
@@ -51,4 +59,6 @@ func remove_property(property: ProvinceProperty) -> void:
 
 func find_property(type: Script) -> ProvinceProperty:
 	for property: ProvinceProperty in properties:
-		if is_instance_of(p
+		if is_instance_of(property, type):
+			return property
+	return null

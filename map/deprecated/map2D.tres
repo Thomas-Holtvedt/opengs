@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://b62uxcw6bw4d6"]
+
+[ext_resource type="Shader" uid="uid://btphu3wypjt2g" path="res://map/deprecated/map2d.gdshader" id="1_b51fn"]
+[ext_resource type="Texture2D" uid="uid://r8jco0bpjxmx" path="res://data/map/cmap_preview.png" id="2_xpg73"]
+[ext_resource type="Texture2D" uid="uid://b3y2i51wqy1vr" path="res://data/map/country_sdf_preview.png" id="3_pp5hs"]
+[ext_resource type="Texture2D" uid="uid://e65cxs6ujf7b" path="res://data/map/lut_preview.png" id="3_wfbty"]
+
+[resource]
+resource_local_to_scene = true
+shader = ExtResource("1_b51fn")
+shader_parameter/lookup_image = ExtResource("3_wfbty")
+shader_parameter/color_map_image = ExtResource("2_xpg73")
+shader_parameter/region_sdf_image = ExtResource("3_pp5hs")
+shader_parameter/apply_region_fade = true
+shader_parameter/region_fade_inwards = 56.06000266285
+shader_parameter/region_fade_outwards = 10.8990005177025
+shader_parameter/region_color_fade_outwards = 3.0
+shader_parameter/region_fill_strength = 0.8250000391875

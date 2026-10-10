@@ -1,10 +1,10 @@
 {
 	"base_name": "Japan",
-	"capital": "PRV005873",
+	"capital": "PRV011685",
 	"ideology": "DEMOCRACY",
 	"map_color": [
-		0.96484375,
-		0.40704345703125,
-		0.0
+		246,
+		104,
+		0
 	]
 }

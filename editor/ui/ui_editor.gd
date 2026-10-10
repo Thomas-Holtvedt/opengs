@@ -23,7 +23,7 @@ func show_province(province: Province) -> void:
 	if province.type == Province.Type.LAND:
 		show_country(province.province_owner)
 	else:
-		show_country(database.tag_to_country["NNN"])
+		show_country(database.get_country("NNN"))
 
 
 func show_country(country: Country) -> void:

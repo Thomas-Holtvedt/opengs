@@ -3,8 +3,8 @@
 	"capital": "PRV003206",
 	"ideology": "DEMOCRACY",
 	"map_color": [
-		1.0,
-		1.0,
-		1.0
+		255,
+		255,
+		255
 	]
 }

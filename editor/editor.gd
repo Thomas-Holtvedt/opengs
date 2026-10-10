@@ -101,7 +101,7 @@ func _on_country_editor_export_requested() -> void:
 	var exporter: CountryExporter = CountryExporter.new()
 	exporter.write_definition(db)
 	exporter.write_history(db)
-	for country: Country in db.tag_to_country.values():
+	for country: Country in db.get_country_list():
 		map.update_country_label(country)
 
 

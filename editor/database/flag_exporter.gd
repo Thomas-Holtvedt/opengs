@@ -4,7 +4,7 @@ class_name FlagExporter
 func write_history(db: Database) -> void:
 	var folder: String = "res://data/history/flags/"
 	var written: int = 0
-	for country: Country in db.tag_to_country.values():
+	for country: Country in db.get_country_list():
 		if country.flag == null:
 			continue
 		var converter: FlagConverter = FlagConverter.new(country.flag)

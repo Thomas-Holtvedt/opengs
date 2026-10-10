@@ -1,0 +1,11 @@
+[gd_scene format=3 uid="uid://c3qoli5ipe8qr"]
+
+[ext_resource type="Script" uid="uid://ddx68oubl40p8" path="res://core/controllers/camera_controller.gd" id="1_emdrj"]
+
+[node name="Controller" type="Node3D" unique_id=1906052589]
+script = ExtResource("1_emdrj")
+
+[node name="CameraSocket" type="Node3D" parent="." unique_id=1377777445]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, 1.0000002, 0, -1.0000002, -4.37114e-08, 0, 0, 0)
+
+[node name="Camera3D" type="Camera3D" parent="CameraSocket" unique_id=1025635924]

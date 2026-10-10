@@ -71,3 +71,9 @@ func set_capital(country: Country) -> void:
 	map.update_country_label(country)
 
 func _generate_unique_tag() -> String:
+	if not "NEW" in db.tag_to_country:
+		return "NEW"
+	var i: int = 2
+	while ("NEW" + str(i)) in db.tag_to_country:
+		i += 1
+	return "NEW" + str(i)

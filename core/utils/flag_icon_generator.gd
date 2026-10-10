@@ -1,19 +1,17 @@
 extends SubViewport
 class_name TextFlagGenerator
-
-# Renders small whole-flag textures for inline use in text (RichTextLabel, etc.).
-# This is NOT the on-flag iconography (see Flag.icon_*) — it's the entire flag,
-# rendered tiny.
+# Renders small textures for inline use in text (RichTextLabel, etc.).
 
 @onready var flag: FlagDisplay = $FlagDisplay
 
 func create_all_text_flags(db: Database) -> void:
 	flag.database = db
-	for country in db.tag_to_country.values():
-		country.text_flag = await create_text_flag(country.flag)
+	for country_tag: String in db.country_data.get_tag_list():
+		var country_flag: Flag = db.flag_data.get_flag(country_tag)
+		db.flag_data.text_flags[country_tag] = await create_text_flag(country_flag)
+
 
 func create_text_flag(input_flag: Flag) -> ImageTexture:
-	# A SubViewport only renders inside the tree, so @onready must have run by now.
 	if flag == null:
 		flag = get_node_or_null("FlagDisplay")
 	if flag == null:

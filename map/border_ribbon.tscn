@@ -1,7 +1,0 @@
-[gd_scene format=3 uid="uid://cak2r7bbn3mpe"]
-
-[ext_resource type="Script" uid="uid://blxq2v5rk8n7d" path="res://map/border_ribbon.gd" id="1_ribbn"]
-
-[node name="BorderRibbon" type="MeshInstance3D"]
-cast_shadow = 0
-script = ExtResource("1_ribbn")

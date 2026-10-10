@@ -2,17 +2,17 @@
 	"background_color_1": [
 		0.0,
 		0.0,
-		0.5686274766922
+		145.0
 	],
 	"background_color_2": [
-		1.0,
-		1.0,
-		1.0
+		255.0,
+		255.0,
+		255.0
 	],
 	"background_color_3": [
-		0.882352948188782,
+		225.0,
 		0.0,
-		0.0588235296308994
+		15.0
 	],
 	"background_image": "tri_vertical",
 	"icon_1_color": [

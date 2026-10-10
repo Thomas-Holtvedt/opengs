@@ -1,0 +1,8 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://xuo06c03gpxr"]
+
+[ext_resource type="Shader" uid="uid://b8na7rp24evke" path="res://map/map_shaders/land3d_shader_material.gdshader" id="1_05ump"]
+
+[resource]
+resource_local_to_scene = true
+render_priority = 0
+shader = ExtResource("1_05ump")

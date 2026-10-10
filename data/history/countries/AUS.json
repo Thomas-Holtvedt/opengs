@@ -1,10 +1,10 @@
 {
 	"base_name": "Australia",
-	"capital": "PRV003012",
+	"capital": "PRV003744",
 	"ideology": "DEMOCRACY",
 	"map_color": [
-		0.00392156885936856,
-		0.129411771893501,
-		0.411764711141586
+		1,
+		33,
+		105
 	]
 }

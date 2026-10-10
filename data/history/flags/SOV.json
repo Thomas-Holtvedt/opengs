@@ -1,24 +1,24 @@
 {
 	"background_color_1": [
-		0.800000011920929,
-		0.0,
-		0.0
+		204,
+		0,
+		0
 	],
 	"background_color_2": [
-		0.0,
-		0.0,
-		0.0
+		0,
+		0,
+		0
 	],
 	"background_color_3": [
-		0.0,
-		0.0,
-		0.0
+		0,
+		0,
+		0
 	],
 	"background_image": "plain",
 	"icon_1_color": [
-		1.0,
-		0.843137264251709,
-		0.0
+		255,
+		215,
+		0
 	],
 	"icon_1_image": "hammer_sickle",
 	"icon_1_offset": [
@@ -26,9 +26,9 @@
 		-0.159999996423721
 	],
 	"icon_2_color": [
-		1.0,
-		0.843137264251709,
-		0.0
+		255,
+		215,
+		0
 	],
 	"icon_2_image": "star",
 	"icon_2_offset": [

@@ -5,7 +5,7 @@
 [ext_resource type="Script" uid="uid://cw5oajsg7r6yw" path="res://editor/ui/country_editor.gd" id="3_ctry0"]
 [ext_resource type="Script" uid="uid://chomcrtclhk6n" path="res://editor/ui/flag_editor.gd" id="4_5qgwo"]
 [ext_resource type="PackedScene" uid="uid://b1e4pl0vipr0h" path="res://core/ui/flag_display.tscn" id="5_8bpo5"]
-[ext_resource type="PackedScene" uid="uid://bnu1uxcmakle2" path="res://core/utils/flag_icon_generator.tscn" id="5_osrbk"]
+[ext_resource type="PackedScene" uid="uid://bnu1uxcmakle2" path="res://core/utils/text_flag_generator.tscn" id="5_osrbk"]
 [ext_resource type="Shader" uid="uid://gxsepwhwhv88" path="res://core/shaders/flag_display.gdshader" id="6_8bpo5"]
 [ext_resource type="Texture2D" uid="uid://b68adlv54p4ow" path="res://assets/flags/effects/Flag_overlay.png" id="7_gsxmr"]
 
