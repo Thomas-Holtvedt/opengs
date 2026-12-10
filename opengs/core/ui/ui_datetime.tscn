@@ -1,0 +1,52 @@
+[gd_scene format=3 uid="uid://c300n8shp5g4i"]
+
+[ext_resource type="Script" uid="uid://tsbcl5yytsuu" path="res://core/ui/ui_datetime.gd" id="1_ld4ip"]
+
+[node name="UIDatetime" type="PanelContainer" unique_id=1962644565]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -251.0
+offset_bottom = 31.0
+grow_horizontal = 0
+script = ExtResource("1_ld4ip")
+
+[node name="HBC" type="HBoxContainer" parent="." unique_id=1679981439]
+layout_mode = 2
+
+[node name="Hour" type="Label" parent="HBC" unique_id=1679403259]
+layout_mode = 2
+text = "00:00"
+
+[node name="Day" type="Label" parent="HBC" unique_id=1304900458]
+layout_mode = 2
+text = "01"
+
+[node name="Month" type="Label" parent="HBC" unique_id=574712475]
+layout_mode = 2
+text = "01"
+
+[node name="Year" type="Label" parent="HBC" unique_id=1291884239]
+layout_mode = 2
+text = "1111"
+
+[node name="BPause" type="Button" parent="HBC" unique_id=2045250955]
+layout_mode = 2
+text = "||"
+
+[node name="BNormal" type="Button" parent="HBC" unique_id=860340724]
+layout_mode = 2
+text = ">"
+
+[node name="BFast" type="Button" parent="HBC" unique_id=1165937090]
+layout_mode = 2
+text = ">>"
+
+[node name="BMax" type="Button" parent="HBC" unique_id=1859108151]
+layout_mode = 2
+text = ">>>"
+
+[connection signal="button_up" from="HBC/BPause" to="." method="_on_b_pause_button_up"]
+[connection signal="button_up" from="HBC/BNormal" to="." method="_on_b_normal_button_up"]
+[connection signal="button_up" from="HBC/BFast" to="." method="_on_b_fast_button_up"]
+[connection signal="button_up" from="HBC/BMax" to="." method="_on_b_max_button_up"]

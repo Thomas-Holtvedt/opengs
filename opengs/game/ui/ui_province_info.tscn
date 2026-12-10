@@ -1,0 +1,82 @@
+[gd_scene format=3 uid="uid://5arm34pep1aj"]
+
+[ext_resource type="Script" uid="uid://dy7yspjdjilx6" path="res://game/ui/ui_province_info.gd" id="1_mt3ip"]
+[ext_resource type="Material" uid="uid://cfrhx3jiymfsj" path="res://core/shaders/flag_display.tres" id="2_cr7em"]
+[ext_resource type="Texture2D" uid="uid://ciwl24a07mu5y" path="res://assets/flags/backgrounds/plain.png" id="2_vx16w"]
+[ext_resource type="Script" uid="uid://bqot6vofh7707" path="res://core/ui/ui_flag_display.gd" id="3_cr7em"]
+
+[node name="UIProvinceInfo" type="PanelContainer" unique_id=1896711961]
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_top = -38.0
+offset_right = 300.0
+offset_bottom = 39.0
+grow_vertical = 2
+script = ExtResource("1_mt3ip")
+
+[node name="VB" type="VBoxContainer" parent="." unique_id=1785237700]
+layout_mode = 2
+
+[node name="FlagDisplay" type="TextureRect" parent="VB" unique_id=47736082]
+material = ExtResource("2_cr7em")
+layout_mode = 2
+texture = ExtResource("2_vx16w")
+script = ExtResource("3_cr7em")
+metadata/_custom_type_script = "uid://bqot6vofh7707"
+
+[node name="GridContainer" type="GridContainer" parent="VB" unique_id=792026099]
+layout_mode = 2
+columns = 2
+
+[node name="Label" type="Label" parent="VB/GridContainer" unique_id=694395286]
+layout_mode = 2
+text = "Province Id: "
+
+[node name="LabelProvinceID" type="Label" parent="VB/GridContainer" unique_id=1581062141]
+layout_mode = 2
+
+[node name="Label3" type="Label" parent="VB/GridContainer" unique_id=1969555593]
+layout_mode = 2
+text = "Province Color"
+
+[node name="ColorPickerProvinceColor" type="ColorPickerButton" parent="VB/GridContainer" unique_id=250182218]
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = false
+button_mask = 0
+
+[node name="Label2" type="Label" parent="VB/GridContainer" unique_id=705611881]
+layout_mode = 2
+text = "Owner"
+
+[node name="LabelOwner" type="RichTextLabel" parent="VB/GridContainer" unique_id=83578800]
+layout_mode = 2
+
+[node name="Label6" type="Label" parent="VB/GridContainer" unique_id=1768102181]
+layout_mode = 2
+text = "Controller"
+
+[node name="LabelController" type="RichTextLabel" parent="VB/GridContainer" unique_id=893209289]
+layout_mode = 2
+
+[node name="Label4" type="Label" parent="VB/GridContainer" unique_id=1611732156]
+layout_mode = 2
+text = "Territory"
+
+[node name="LabelTerritory" type="Label" parent="VB/GridContainer" unique_id=169118372]
+layout_mode = 2
+
+[node name="Label8" type="Label" parent="VB/GridContainer" unique_id=979693573]
+layout_mode = 2
+text = "Position"
+
+[node name="LabelPosition" type="Label" parent="VB/GridContainer" unique_id=1915011695]
+layout_mode = 2
+
+[node name="Label7" type="Label" parent="VB/GridContainer" unique_id=889182224]
+layout_mode = 2
+text = "Terrain Type"
+
+[node name="LabelTerrain" type="Label" parent="VB/GridContainer" unique_id=1814099509]
+layout_mode = 2

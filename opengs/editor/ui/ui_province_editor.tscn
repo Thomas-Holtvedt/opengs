@@ -1,0 +1,74 @@
+[gd_scene format=3 uid="uid://daxt3ke4e6uty"]
+
+[ext_resource type="Script" uid="uid://v68vmvafeo8k" path="res://editor/ui/ui_province_editor.gd" id="1_h015s"]
+
+[node name="UIProvinceEditor" type="PanelContainer" unique_id=587701676]
+offset_right = 391.0
+offset_bottom = 181.0
+script = ExtResource("1_h015s")
+
+[node name="GCProvinceInfo" type="GridContainer" parent="." unique_id=643572568]
+layout_mode = 2
+columns = 2
+
+[node name="LProvinceIDText" type="Label" parent="GCProvinceInfo" unique_id=82972639]
+layout_mode = 2
+text = "Province ID"
+
+[node name="LProvinceID" type="Label" parent="GCProvinceInfo" unique_id=2079789060]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LTerritoryID" type="Label" parent="GCProvinceInfo" unique_id=1778816250]
+layout_mode = 2
+text = "Territory ID"
+
+[node name="OBTerritoryID" type="OptionButton" parent="GCProvinceInfo" unique_id=969503646]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LControllerOwner" type="Label" parent="GCProvinceInfo" unique_id=685889399]
+layout_mode = 2
+text = "Lock Controller"
+
+[node name="CBControllerOwner" type="CheckButton" parent="GCProvinceInfo" unique_id=378445714]
+layout_mode = 2
+
+[node name="LProvinceOwner" type="Label" parent="GCProvinceInfo" unique_id=2032525715]
+layout_mode = 2
+text = "Province Owner"
+
+[node name="OBProvinceOwner" type="OptionButton" parent="GCProvinceInfo" unique_id=562714879]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LProvinceController" type="Label" parent="GCProvinceInfo" unique_id=1299555140]
+layout_mode = 2
+text = "Province Controller"
+
+[node name="OBProvinceController" type="OptionButton" parent="GCProvinceInfo" unique_id=431129546]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LProvinceTerritoryOwner" type="Label" parent="GCProvinceInfo" unique_id=1305133917]
+layout_mode = 2
+text = "Territory Owner"
+
+[node name="OBProvinceTerritoryOwner" type="OptionButton" parent="GCProvinceInfo" unique_id=606779055]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LProvinceTerritoryController" type="Label" parent="GCProvinceInfo" unique_id=1306377671]
+layout_mode = 2
+text = "Territory Controller"
+
+[node name="OBProvinceTerritoryController" type="OptionButton" parent="GCProvinceInfo" unique_id=521661508]
+unique_name_in_owner = true
+layout_mode = 2
+
+[connection signal="item_selected" from="GCProvinceInfo/OBTerritoryID" to="." method="_on_ob_territory_id_item_selected"]
+[connection signal="toggled" from="GCProvinceInfo/CBControllerOwner" to="." method="_on_cb_controller_owner_toggled"]
+[connection signal="item_selected" from="GCProvinceInfo/OBProvinceOwner" to="." method="_on_ob_province_owner_item_selected"]
+[connection signal="item_selected" from="GCProvinceInfo/OBProvinceController" to="." method="_on_ob_province_controller_item_selected"]
+[connection signal="item_selected" from="GCProvinceInfo/OBProvinceTerritoryOwner" to="." method="_on_ob_province_territory_owner_item_selected"]
+[connection signal="item_selected" from="GCProvinceInfo/OBProvinceTerritoryController" to="." method="_on_ob_province_territory_controller_item_selected"]

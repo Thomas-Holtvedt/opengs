@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://dlb5db3liptl7"]
+
+[ext_resource type="Script" uid="uid://crd0p3n64blr8" path="res://core/ui/app_ui.gd" id="1_iclba"]
+
+[node name="AppUI" type="CanvasLayer" unique_id=269464904]
+script = ExtResource("1_iclba")

@@ -1,0 +1,51 @@
+[gd_scene format=3 uid="uid://b4bmagpxef8jl"]
+
+[ext_resource type="Script" uid="uid://brp6jn6eyyheu" path="res://editor/ui/ui_world_editor.gd" id="1_sbf3w"]
+
+[node name="UiWorldEditor" type="PanelContainer" unique_id=1325129346]
+script = ExtResource("1_sbf3w")
+
+[node name="VB" type="VBoxContainer" parent="." unique_id=727836745]
+layout_mode = 2
+
+[node name="LProjection" type="Label" parent="VB" unique_id=897129661]
+layout_mode = 2
+text = "Set Map Projection"
+
+[node name="HBProjection" type="HBoxContainer" parent="VB" unique_id=1504402382]
+layout_mode = 2
+
+[node name="BFlat" type="Button" parent="VB/HBProjection" unique_id=137647959]
+layout_mode = 2
+text = "Flat"
+
+[node name="BSphere" type="Button" parent="VB/HBProjection" unique_id=1530821891]
+layout_mode = 2
+text = "Sphere"
+
+[node name="BReapeating" type="Button" parent="VB/HBProjection" unique_id=937820183]
+layout_mode = 2
+text = "Repeating
+"
+
+[node name="HBFont" type="HBoxContainer" parent="VB" unique_id=1587015789]
+layout_mode = 2
+
+[node name="LCountrLabelFont" type="Label" parent="VB/HBFont" unique_id=113433994]
+layout_mode = 2
+text = "Country Label"
+
+[node name="OBCountryLabelFont" type="OptionButton" parent="VB/HBFont" unique_id=1710014898]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="CPBCountryLabelFont" type="ColorPickerButton" parent="VB/HBFont" unique_id=1835553481]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[connection signal="button_up" from="VB/HBProjection/BFlat" to="." method="_on_b_flat_button_up"]
+[connection signal="button_up" from="VB/HBProjection/BSphere" to="." method="_on_b_sphere_button_up"]
+[connection signal="button_up" from="VB/HBProjection/BReapeating" to="." method="_on_b_reapeating_button_up"]
+[connection signal="item_selected" from="VB/HBFont/OBCountryLabelFont" to="." method="_on_ob_country_label_font_item_selected"]
+[connection signal="color_changed" from="VB/HBFont/CPBCountryLabelFont" to="." method="_on_cpb_country_label_font_color_changed"]

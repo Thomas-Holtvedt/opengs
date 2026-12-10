@@ -1,0 +1,33 @@
+[gd_scene format=3 uid="uid://5hxsnhdgpqfx"]
+
+[ext_resource type="Texture2D" uid="uid://cfas4ed0a21np" path="res://assets/ogs-logo.png" id="1_3nd00"]
+[ext_resource type="Script" uid="uid://dmamg11tnbshb" path="res://core/ui/ui_main_menu.gd" id="1_rp15p"]
+
+[node name="UIMainMenu" type="PanelContainer" unique_id=483909774]
+anchors_preset = 9
+anchor_bottom = 1.0
+grow_vertical = 2
+script = ExtResource("1_rp15p")
+
+[node name="VBC" type="VBoxContainer" parent="." unique_id=1512180558]
+layout_mode = 2
+
+[node name="TRLogo" type="TextureRect" parent="VBC" unique_id=568759430]
+layout_mode = 2
+texture = ExtResource("1_3nd00")
+
+[node name="BPlay" type="Button" parent="VBC" unique_id=870551378]
+layout_mode = 2
+text = "Play"
+
+[node name="BEditor" type="Button" parent="VBC" unique_id=890480466]
+layout_mode = 2
+text = "Editor"
+
+[node name="BExit" type="Button" parent="VBC" unique_id=1146512233]
+layout_mode = 2
+text = "Exit to Desktop"
+
+[connection signal="button_up" from="VBC/BPlay" to="." method="_on_b_play_button_up"]
+[connection signal="button_up" from="VBC/BEditor" to="." method="_on_b_editor_button_up"]
+[connection signal="button_up" from="VBC/BExit" to="." method="_on_b_exit_button_up"]

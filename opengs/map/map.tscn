@@ -1,0 +1,64 @@
+[gd_scene format=3 uid="uid://bw5bx75nyr0ua"]
+
+[ext_resource type="Script" uid="uid://momgnlb3mcx6" path="res://map/map.gd" id="1_a0dt8"]
+[ext_resource type="Script" uid="uid://dlgguakp6xi4v" path="res://map/map_objects/country_label_manager.gd" id="2_4hjbm"]
+[ext_resource type="PackedScene" uid="uid://cak2r7bbn3mpe" path="res://map/deprecated/border_ribbon.tscn" id="4_ribbn"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_112ik"]
+sky_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)
+ground_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)
+
+[sub_resource type="Sky" id="Sky_i5grx"]
+sky_material = SubResource("ProceduralSkyMaterial_112ik")
+
+[sub_resource type="Environment" id="Environment_lct0g"]
+background_mode = 2
+sky = SubResource("Sky_i5grx")
+glow_enabled = true
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_efxa6"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_4hjbm"]
+
+[node name="Map" type="StaticBody3D" unique_id=1988879255]
+script = ExtResource("1_a0dt8")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1649432631]
+environment = SubResource("Environment_lct0g")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=117193191]
+transform = Transform3D(0.99999994, 0, 0, 0, 0.99999994, 0, 0, 0, 1, 0, 0, -0.007)
+mesh = SubResource("PlaneMesh_efxa6")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1799417064]
+shape = SubResource("BoxShape3D_4hjbm")
+
+[node name="CountryLabelManager" type="Node3D" parent="." unique_id=2018909440]
+unique_name_in_owner = true
+script = ExtResource("2_4hjbm")
+
+[node name="Top" type="Node3D" parent="CountryLabelManager" unique_id=1059764421]
+
+[node name="BorderRibbons" type="Node3D" parent="." unique_id=1299929932]
+unique_name_in_owner = true
+
+[node name="CountryBorders" parent="BorderRibbons" unique_id=43479339 instance=ExtResource("4_ribbn")]
+unique_name_in_owner = true
+
+[node name="TerritoryBorders" parent="BorderRibbons" unique_id=733381705 instance=ExtResource("4_ribbn")]
+unique_name_in_owner = true
+
+[node name="ProvinceBorders" parent="BorderRibbons" unique_id=373925363 instance=ExtResource("4_ribbn")]
+unique_name_in_owner = true
+
+[node name="SeaTerritoryBorders" parent="BorderRibbons" unique_id=1516330491 instance=ExtResource("4_ribbn")]
+unique_name_in_owner = true
+
+[node name="SeaProvinceBorders" parent="BorderRibbons" unique_id=761242500 instance=ExtResource("4_ribbn")]
+unique_name_in_owner = true
+
+[node name="SelectionBorders" parent="BorderRibbons" unique_id=1297258031 instance=ExtResource("4_ribbn")]
+unique_name_in_owner = true
+
+[node name="SelectionTerritoryBorders" parent="BorderRibbons" unique_id=1359637321 instance=ExtResource("4_ribbn")]
+unique_name_in_owner = true

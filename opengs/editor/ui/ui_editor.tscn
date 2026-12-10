@@ -1,0 +1,33 @@
+[gd_scene format=3 uid="uid://cwcbmht7i8bl2"]
+
+[ext_resource type="Script" uid="uid://cebxupjuxsbi1" path="res://editor/ui/ui_editor.gd" id="1_y2hdj"]
+[ext_resource type="PackedScene" uid="uid://daxt3ke4e6uty" path="res://editor/ui/ui_province_editor.tscn" id="2_1n3bo"]
+[ext_resource type="PackedScene" uid="uid://b4bmagpxef8jl" path="res://editor/ui/ui_world_editor.tscn" id="3_d6iuj"]
+
+[node name="UiEditor" type="TabBar" unique_id=1990392482]
+anchors_preset = 10
+anchor_right = 1.0
+grow_horizontal = 2
+size_flags_horizontal = 0
+size_flags_vertical = 0
+deselect_enabled = true
+tab_count = 2
+tab_0/title = "Province"
+tab_1/title = "World"
+script = ExtResource("1_y2hdj")
+
+[node name="ProvinceEditor" parent="." unique_id=587701676 instance=ExtResource("2_1n3bo")]
+visible = false
+layout_mode = 0
+offset_top = 31.0
+offset_right = 199.0
+offset_bottom = 212.0
+
+[node name="WorldEditor" parent="." unique_id=1325129346 instance=ExtResource("3_d6iuj")]
+visible = false
+layout_mode = 0
+offset_top = 31.0
+offset_right = 194.0
+offset_bottom = 89.0
+
+[connection signal="tab_changed" from="." to="." method="_on_tab_changed"]

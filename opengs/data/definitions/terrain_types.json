@@ -1,0 +1,14 @@
+{
+"forest":   { "base_name": "forest",   "map_color": [0, 255, 0] },
+"hills": { "base_name": "hills", "map_color": [255, 0, 0] },
+"mountain": { "base_name": "mountain", "map_color": [120, 120, 120] },
+"plains": { "base_name": "plains", "map_color": [255, 255, 0] },
+"urban": { "base_name": "urban", "map_color": [255, 0, 0] },
+"jungle": { "base_name": "jungle", "map_color": [255, 0, 0] },
+"marsh": { "base_name": "marsh", "map_color": [255, 0, 0] },
+"desert": { "base_name": "desert", "map_color": [255, 0, 0] },
+"deep_ocean": { "base_name": "deep ocean", "map_color": [0, 0, 255] },
+"shallow_sea": { "base_name": "shallow sea", "map_color": [0, 0, 255] },
+"fjords": { "base_name": "fjords", "map_color": [0, 0, 255] },
+"lakes": { "base_name": "lakes", "map_color": [0, 0, 255] }
+}

@@ -1,0 +1,40 @@
+[gd_scene format=3 uid="uid://c70mcqa4dvp10"]
+
+[ext_resource type="Script" uid="uid://bmekl7ekgbt4d" path="res://core/ui/ui_pause_menu.gd" id="1_ogh7o"]
+
+[node name="UiPauseMenu" type="PanelContainer" unique_id=2019406577]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_ogh7o")
+
+[node name="PC" type="PanelContainer" parent="." unique_id=2122515890]
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+
+[node name="VBC" type="VBoxContainer" parent="PC" unique_id=2025019140]
+layout_mode = 2
+
+[node name="BContinue" type="Button" parent="PC/VBC" unique_id=1560165326]
+layout_mode = 2
+text = "Continue"
+
+[node name="BSettings" type="Button" parent="PC/VBC" unique_id=1089406760]
+layout_mode = 2
+text = "Settings"
+
+[node name="BMainMenu" type="Button" parent="PC/VBC" unique_id=1874053537]
+layout_mode = 2
+text = "Main Menu"
+
+[node name="BQuit" type="Button" parent="PC/VBC" unique_id=988251220]
+layout_mode = 2
+text = "Quit to Desktop"
+
+[connection signal="button_up" from="PC/VBC/BContinue" to="." method="_on_b_continue_button_up"]
+[connection signal="button_up" from="PC/VBC/BSettings" to="." method="_on_b_settings_button_up"]
+[connection signal="button_up" from="PC/VBC/BMainMenu" to="." method="_on_b_main_menu_button_up"]
+[connection signal="button_up" from="PC/VBC/BQuit" to="." method="_on_b_quit_button_up"]

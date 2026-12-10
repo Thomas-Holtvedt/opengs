@@ -1,0 +1,51 @@
+[gd_scene format=3 uid="uid://uwfcduh1f75g"]
+
+[ext_resource type="Script" uid="uid://b6tm5j21ut3yo" path="res://editor/deprecated/editor.gd" id="1_ycap1"]
+[ext_resource type="Script" uid="uid://c7ooxwjkucjrj" path="res://core/utils/coordination_controller.gd" id="2_3meo8"]
+[ext_resource type="PackedScene" uid="uid://bw5bx75nyr0ua" path="res://map/map.tscn" id="2_fjngd"]
+[ext_resource type="PackedScene" uid="uid://c3qoli5ipe8qr" path="res://core/controllers/camera_controller.tscn" id="3_er7c6"]
+[ext_resource type="PackedScene" uid="uid://cdy1220h7wcq3" path="res://core/ui/ui_map_mode.tscn" id="5_6j37k"]
+[ext_resource type="AudioStream" uid="uid://bhbweuth6d8xt" path="res://assets/audio/Open_World_-_Happiness_Full.WAV" id="6_6hpnh"]
+[ext_resource type="Script" uid="uid://0c5055txr5p4" path="res://core/utils/selection_controller.gd" id="7_selctrl"]
+[ext_resource type="Script" uid="uid://ddojyyvgp6dp6" path="res://editor/deprecated/province_mutator.gd" id="8_mutator"]
+[ext_resource type="PackedScene" uid="uid://fhm3x6nwgara" path="res://editor/deprecated/ui_editor.tscn" id="8_yyul4"]
+[ext_resource type="Script" uid="uid://oj7am0x5w5wn" path="res://editor/deprecated/country_mutator.gd" id="9_cmutator"]
+[ext_resource type="PackedScene" uid="uid://bnu1uxcmakle2" path="res://core/utils/text_flag_generator.tscn" id="11_loxr8"]
+
+[node name="Editor" type="Node3D" unique_id=1733269734]
+script = ExtResource("1_ycap1")
+
+[node name="CoordinationController" type="Node" parent="." unique_id=1622432065]
+script = ExtResource("2_3meo8")
+
+[node name="Map" parent="." unique_id=1988879255 instance=ExtResource("2_fjngd")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.24263763, -1.5258789e-05, 0.0027389526)
+
+[node name="CameraControllerEditor" parent="." unique_id=1906052589 instance=ExtResource("3_er7c6")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -59.742256)
+camera_zoom_acceleration_speed_factor = 0.75
+
+[node name="SelectionController" type="Node" parent="." unique_id=1906052590]
+script = ExtResource("7_selctrl")
+
+[node name="ProvinceMutator" type="Node" parent="." unique_id=1906052591]
+script = ExtResource("8_mutator")
+
+[node name="CountryMutator" type="Node" parent="." unique_id=1906052592]
+script = ExtResource("9_cmutator")
+
+[node name="UIEditor" parent="." unique_id=1907813086 instance=ExtResource("8_yyul4")]
+
+[node name="MapModes" parent="." unique_id=206583246 instance=ExtResource("5_6j37k")]
+
+[node name="AudioStreamPlayer" type="AudioStreamPlayer" parent="." unique_id=547669375]
+stream = ExtResource("6_6hpnh")
+
+[node name="FlagIconGenerator" parent="." unique_id=786863813 instance=ExtResource("11_loxr8")]
+
+[connection signal="map_state_changed" from="CameraControllerEditor" to="." method="_on_camera_controller_editor_map_state_changed"]
+[connection signal="province_selected" from="CameraControllerEditor" to="." method="_on_camera_controller_province_selected"]
+[connection signal="selection_changed" from="SelectionController" to="." method="_on_selection_changed"]
+[connection signal="map_mode_selected" from="MapModes" to="." method="_on_map_modes_map_mode_selected"]
+
+[editable path="CameraControllerEditor"]

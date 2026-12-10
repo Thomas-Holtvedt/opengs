@@ -1,0 +1,24 @@
+[gd_scene format=3 uid="uid://dtskrrdx4tgp5"]
+
+[ext_resource type="Script" uid="uid://crkajnhhishbf" path="res://core/ui/game_ui.gd" id="1_rcph7"]
+
+[node name="GameUI" type="CanvasLayer" unique_id=1800944580]
+script = ExtResource("1_rcph7")
+
+[node name="CTop" type="Container" parent="." unique_id=220051633]
+anchors_preset = 10
+anchor_right = 1.0
+grow_horizontal = 2
+
+[node name="CLeft" type="Container" parent="." unique_id=188055734]
+anchors_preset = 9
+anchor_bottom = 1.0
+grow_vertical = 2
+
+[node name="CWide" type="Container" parent="." unique_id=141355618]
+anchors_preset = 11
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 0
+grow_vertical = 2

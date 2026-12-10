@@ -1,0 +1,75 @@
+[gd_scene format=3 uid="uid://jlru7enieyl2"]
+
+[ext_resource type="Script" uid="uid://bhcfmwnitc533" path="res://core/ui/ui_loading_screen.gd" id="1_n76rq"]
+[ext_resource type="Texture2D" uid="uid://cfas4ed0a21np" path="res://assets/ogs-logo.png" id="2_t5imi"]
+
+[sub_resource type="LabelSettings" id="LabelSettings_0xm2m"]
+font_size = 60
+
+[sub_resource type="LabelSettings" id="LabelSettings_eae6q"]
+font_size = 40
+
+[node name="LoadingScreen" type="Control" unique_id=1206723836]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_n76rq")
+
+[node name="CRBackground" type="ColorRect" parent="." unique_id=1054549566]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.10561416, 0.10561416, 0.10561416, 1)
+
+[node name="TRLogo" type="TextureRect" parent="." unique_id=582274859]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -20.0
+offset_top = -20.0
+offset_right = 20.0
+offset_bottom = 20.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("2_t5imi")
+
+[node name="LPercentage" type="Label" parent="." unique_id=1134168477]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -40.0
+offset_top = -23.0
+grow_horizontal = 0
+grow_vertical = 0
+text = "test"
+label_settings = SubResource("LabelSettings_0xm2m")
+
+[node name="LTask" type="Label" parent="." unique_id=1179803001]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -20.0
+offset_top = -23.0
+offset_right = 20.0
+grow_horizontal = 2
+grow_vertical = 0
+text = "TEST"
+label_settings = SubResource("LabelSettings_eae6q")
+horizontal_alignment = 1
+vertical_alignment = 2

@@ -1,0 +1,32 @@
+[gd_scene format=3 uid="uid://d58qxwm0q0u2"]
+
+[ext_resource type="Script" uid="uid://frgbmde64lka" path="res://editor/ui/ui_projection.gd" id="1_mqxxe"]
+
+[node name="UiProjection" type="PanelContainer" unique_id=820334991]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_right = 194.0
+offset_bottom = 31.0
+grow_horizontal = 2
+script = ExtResource("1_mqxxe")
+
+[node name="HBC" type="HBoxContainer" parent="." unique_id=670862755]
+layout_mode = 2
+
+[node name="BFlat" type="Button" parent="HBC" unique_id=1024718283]
+layout_mode = 2
+text = "Flat"
+
+[node name="BSphere" type="Button" parent="HBC" unique_id=812396430]
+layout_mode = 2
+text = "Sphere"
+
+[node name="BReapeating" type="Button" parent="HBC" unique_id=1832737587]
+layout_mode = 2
+text = "Repeating
+"
+
+[connection signal="button_up" from="HBC/BFlat" to="." method="_on_b_flat_button_up"]
+[connection signal="button_up" from="HBC/BSphere" to="." method="_on_b_sphere_button_up"]
+[connection signal="button_up" from="HBC/BReapeating" to="." method="_on_b_reapeating_button_up"]

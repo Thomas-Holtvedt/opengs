@@ -1,0 +1,58 @@
+[gd_scene format=3 uid="uid://c8pvgeoowv6et"]
+
+[ext_resource type="Script" uid="uid://d2lg4ohkbgaqv" path="res://main.gd" id="1_h2yge"]
+[ext_resource type="Script" uid="uid://bpr080y2oe42c" path="res://core/utils/game_coordinator.gd" id="2_kek77"]
+[ext_resource type="PackedScene" uid="uid://bw5bx75nyr0ua" path="res://map/map.tscn" id="2_lquwl"]
+[ext_resource type="Script" uid="uid://bydsu575qga7j" path="res://core/database/importer.gd" id="2_ycdy4"]
+[ext_resource type="Script" uid="uid://c483oth0xgcg7" path="res://core/database/database.gd" id="3_4c57u"]
+[ext_resource type="PackedScene" uid="uid://bnu1uxcmakle2" path="res://core/utils/text_flag_generator.tscn" id="3_7mycd"]
+[ext_resource type="AudioStream" uid="uid://ogkuy4qe2p1b" path="res://assets/audio/The-Voyage-Begins.ogg" id="4_272bh"]
+[ext_resource type="Script" uid="uid://bxla326xcesir" path="res://core/simulation/simulation.gd" id="4_dg77c"]
+[ext_resource type="PackedScene" uid="uid://c3qoli5ipe8qr" path="res://core/controllers/camera_controller.tscn" id="5_5vw27"]
+[ext_resource type="Script" uid="uid://bova08rrlhv5v" path="res://core/controllers/controller_coordinator.gd" id="6_5vw27"]
+[ext_resource type="Script" uid="uid://2xtqfrwrjasd" path="res://core/controllers/system_controller.gd" id="7_272bh"]
+[ext_resource type="PackedScene" uid="uid://dtskrrdx4tgp5" path="res://core/ui/game_ui.tscn" id="10_ycdy4"]
+[ext_resource type="PackedScene" uid="uid://dlb5db3liptl7" path="res://core/ui/app_ui.tscn" id="13_w48qg"]
+
+[node name="Main" type="Node3D" unique_id=1827126721]
+script = ExtResource("1_h2yge")
+
+[node name="Importer" type="DataImportBridge" parent="." unique_id=1507015401]
+script = ExtResource("2_ycdy4")
+
+[node name="GameCoordinator" type="Node" parent="." unique_id=1692192871]
+script = ExtResource("2_kek77")
+
+[node name="Database" type="DataBridge" parent="GameCoordinator" unique_id=158921821]
+script = ExtResource("3_4c57u")
+
+[node name="Simulation" type="SimulationBridge" parent="GameCoordinator" unique_id=1051560689]
+script = ExtResource("4_dg77c")
+start_year_ = 1444
+
+[node name="Map" parent="GameCoordinator" unique_id=1988879255 instance=ExtResource("2_lquwl")]
+
+[node name="ControllerCoordinator" type="Node" parent="GameCoordinator" unique_id=56295374]
+script = ExtResource("6_5vw27")
+
+[node name="CameraController" parent="GameCoordinator/ControllerCoordinator" unique_id=1906052589 instance=ExtResource("5_5vw27")]
+pan_speed = 2.0
+mouse_rotate_degrees_per_pixel = 0.1
+
+[node name="SystemController" type="Node" parent="GameCoordinator/ControllerCoordinator" unique_id=718783901]
+script = ExtResource("7_272bh")
+
+[node name="GameUI" parent="GameCoordinator" unique_id=1800944580 instance=ExtResource("10_ycdy4")]
+
+[node name="Utilities" type="Node" parent="." unique_id=914904498]
+
+[node name="TextFlagGenerator" parent="Utilities" unique_id=786863813 instance=ExtResource("3_7mycd")]
+
+[node name="AudioStreamPlayer" type="AudioStreamPlayer" parent="Utilities" unique_id=1104898783]
+stream = ExtResource("4_272bh")
+bus = &"Music"
+parameters/looping = true
+
+[node name="AppUI" parent="." unique_id=269464904 instance=ExtResource("13_w48qg")]
+
+[editable path="GameCoordinator/ControllerCoordinator/CameraController"]
